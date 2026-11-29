@@ -32,9 +32,20 @@ For every phase or significant task, append an entry using the structure below:
   - Verified local workspace was empty prior to scaffolding.
   - Verified XAMPP binary versions and enabled PHP extensions (`pdo_mysql`, `openssl`, `mbstring`, `json`; noted `gd` is not enabled by default in CLI output).
   - Static review of SQL table creation order, foreign-key references, unique constraints, and `utf8mb4` index lengths.
-  - *Note*: `database/schema.sql` and `database/seed.sql` have not yet been executed against a live MariaDB instance in Phase 1.
-- **Mistakes / Gaps Found**: *(To be filled after owner review / live MySQL import check)*
-- **Human Review & Corrections Applied**: *(Pending Phase 1 review)*
+- **Mistakes / Gaps Found (Phase 1 Review)**:
+  1. `README.md` / `ASSUMPTIONS.md` needed clearer wording on the purchase-verification limitation (proves possession of a factory-issued packaging code, not a retail/POS transaction).
+  2. `database/schema.sql` relied on single-column FKs for `product_codes`, `product_claims`, and `product_feedback`, which allowed mismatched `product_id`, `batch_id`, or `user_id` combinations across linked records.
+  3. The lifetime earned points formula omitted `claim_reversal`, which would leave membership tier points inflated if a claim were reversed.
+  4. `database/schema.sql` and `database/seed.sql` had not yet been executed against live XAMPP MariaDB.
+- **Human Review & Corrections Applied (2026-11-30)**:
+  - Clarified purchase-verification scope and limitations in `README.md` and `ASSUMPTIONS.md`.
+  - Added composite unique keys and composite foreign keys in `database/schema.sql`:
+    - `product_codes (batch_id, product_id)` -> `product_batches (id, product_id)` (`fk_product_codes_batch_product`)
+    - `product_claims (product_code_id, batch_id, product_id)` -> `product_codes (id, batch_id, product_id)` (`fk_product_claims_code_batch_product`)
+    - `product_feedback (product_claim_id, user_id, product_id)` -> `product_claims (id, user_id, product_id)` (`fk_product_feedback_claim_user_product`)
+  - Updated `ARCHITECTURE.md`, `ASSUMPTIONS.md`, and `database/README.md` so lifetime tier points sum `('claim_base', 'campaign_bonus', 'challenge_reward', 'claim_reversal')` floored at `0`, excluding reward redemptions/refunds and re-evaluating tier on claim reversal.
+  - Executed `SOURCE database/schema.sql; SOURCE database/seed.sql;` against local XAMPP `10.4.32-MariaDB` (`truereward` created clean; exit code `0`, zero SQL errors).
+  - Verified via `information_schema` and row-count queries: `20` tables created, all single-column and composite foreign keys/unique indexes present, and seed rows loaded (`membership_tiers=4`, `products=5`, `product_batches=5`, `rewards=6`, `campaigns=2`, `campaign_products=4`, `badges=6`, `challenges=2`).
 
 ---
 

@@ -9,9 +9,15 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 ## Key Features
 
 ### Core Requirements
-1. **Proof of Eligible Purchase**: Customers scan a QR code or enter a concealed scratch-off code found inside product boxes to verify authenticity and earn points.
+1. **Packaging-Code Purchase Verification**: Customers scan a QR code or manually enter a concealed, factory-issued scratch-off code inside product boxes to prove possession of a valid factory-issued code and earn loyalty points.
 2. **Anti-Fraud & Single-Use Protection**: Cryptographic code storage (HMAC-SHA-256 + AES-256-GCM), database row-level locking (`FOR UPDATE`), rate limiting, and anomaly flagging prevent reuse and brute-force attacks.
 3. **Factory Owner Management**: Protected admin portal to manage products, batches, code generation/secure reprinting, rewards, redemptions, campaigns, customers, suspicious activity reviews, and analytics reports.
+
+### Purchase-Verification Scope & Limitations
+- A concealed, factory-issued code inside product packaging is used as the system's purchase-verification mechanism.
+- A successful code claim proves **possession of a valid factory-issued code**.
+- It does **not** independently prove a retail transaction or guarantee that the product was purchased from an authorised retailer.
+- The project does **not** currently integrate receipts, retailers, or point-of-sale (POS) systems.
 
 ### Eight Approved Enhancements
 1. **Loyalty Membership Levels** (`Bronze`, `Silver`, `Gold`, `Platinum`)

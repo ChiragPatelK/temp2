@@ -20,6 +20,13 @@ This document records all approved business rules, inferred design assumptions w
 12. **Flagging vs. Auto-Banning**: Suspicious activities are logged in `fraud_events` with `review_status = 'flagged'` for admin review rather than automatically labelling a customer as fraudulent or permanently banning them.
 13. **Privacy / Location**: Precise customer geolocation (GPS/lat-long) is **not** collected. Only keyed HMAC-SHA-256 hashed IP addresses (`ip_hash`) and short user-agent summaries are stored for security and anomaly detection.
 
+### Purchase-Verification Scope & Limitations
+
+- A concealed, factory-issued code inside product packaging is used as the system's purchase-verification mechanism.
+- A successful code claim proves **possession of a valid factory-issued code**.
+- It does **not** independently prove a retail transaction or guarantee that the product was purchased from an authorised retailer.
+- The project does **not** currently integrate receipts, retailers, or point-of-sale (POS) systems.
+
 ---
 
 ## 2. Documented Assumptions (Missing Rules Filled Explicitly)
@@ -27,7 +34,7 @@ This document records all approved business rules, inferred design assumptions w
 | # | Area | Selected Assumption | Rationale | Configurable? |
 | :--- | :--- | :--- | :--- | :--- |
 | A1 | **Campaign Selection When Multiple Match** | When multiple active campaigns match a product claim and stacking is disabled, select the single eligible campaign with the lowest `priority` number (tie-broken by highest calculated bonus points, then newest ID). | Guarantees deterministic, predictable bonus calculation without arbitrary SQL ordering. | Yes — via `campaigns.priority` and `CAMPAIGN_STACKING_ENABLED` in `.env`. |
-| A2 | **Membership Tier Progression Basis** | Membership tiers (`Bronze`, `Silver`, `Gold`, `Platinum`) are evaluated using **lifetime earned points** (`claim_base + campaign_bonus + challenge_reward`), so spending points on rewards never demotes a customer's tier. | Standard loyalty best practice; avoids punishing customers for redeeming earned rewards. | Yes — thresholds & multipliers in `membership_tiers` table. |
+| A2 | **Membership Tier Progression & Claim Reversals** | Membership tiers (`Bronze`, `Silver`, `Gold`, `Platinum`) are evaluated from net lifetime earned points (`GREATEST(COALESCE(SUM(points_delta), 0), 0)` across `claim_base`, `campaign_bonus`, `challenge_reward`, and `claim_reversal`). Redemption debits (`redemption_debit`), `redemption_refund`, and `admin_adjustment` do not alter lifetime tier points; reversed/invalidated claims (`claim_reversal`) reduce `lifetime_points_cache` and re-evaluate `tier_id`. | Spending earned points on rewards should not demote a loyal customer, while reversing an invalid/fraudulent claim must prevent artificially inflated tier status. | Yes — thresholds & multipliers in `membership_tiers` table. |
 | A3 | **Tier Multiplier Behavior** | Seeded `membership_tiers.points_multiplier` defaults to `1.00`, `1.10`, `1.25`, `1.50` as configurable demo values; exact application (whether tier multiplier stacks with campaigns or applies to base points only) is a configurable policy. | Supports tier perks cleanly while remaining easy to toggle or adjust before Phase 5. | Yes — `membership_tiers.points_multiplier` & Phase 5 config flag. |
 | A4 | **Redemption Cancellation & Refund** | Only `pending` or `approved` redemptions may be cancelled (not `fulfilled`). Cancellation atomically restores `rewards.stock_quantity` and appends a `redemption_refund` credit entry in `points_ledger`. | Prevents lost points on out-of-stock/admin-rejected claims while protecting fulfilled physical/digital dispatches. | Yes — admin permission & customer self-cancel window (see Unresolved Decisions). |
 | A5 | **Product Authenticity Verification Access** | Logged-in customers verify product authenticity during the claim flow (or via a dedicated authenticated authenticity check view that inspects code + batch status without consuming an unclaimed code unless claimed). | Aligns with "Customers must log in before claiming points" and prevents unauthenticated anonymous code enumeration/oracle attacks. | Yes — confirm in Unresolved Decisions. |

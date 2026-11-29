@@ -118,6 +118,7 @@ CREATE TABLE `product_batches` (
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_product_batches_code` (`batch_code`),
+  UNIQUE KEY `uq_product_batches_id_product` (`id`, `product_id`),
   KEY `idx_product_batches_product_status` (`product_id`, `status`),
   KEY `idx_product_batches_created_by` (`created_by`),
   CONSTRAINT `fk_product_batches_product`
@@ -153,6 +154,8 @@ CREATE TABLE `product_codes` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_product_codes_serial` (`serial_number`),
   UNIQUE KEY `uq_product_codes_hmac` (`code_hmac`),
+  UNIQUE KEY `uq_product_codes_id_batch_product` (`id`, `batch_id`, `product_id`),
+  KEY `idx_product_codes_batch_product` (`batch_id`, `product_id`),
   KEY `idx_product_codes_batch_status` (`batch_id`, `status`),
   KEY `idx_product_codes_product_status` (`product_id`, `status`),
   KEY `idx_product_codes_status_created` (`status`, `created_at`),
@@ -160,6 +163,9 @@ CREATE TABLE `product_codes` (
   KEY `idx_product_codes_created_by` (`created_by`),
   CONSTRAINT `fk_product_codes_batch`
     FOREIGN KEY (`batch_id`) REFERENCES `product_batches` (`id`)
+    ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_product_codes_batch_product`
+    FOREIGN KEY (`batch_id`, `product_id`) REFERENCES `product_batches` (`id`, `product_id`)
     ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_product_codes_product`
     FOREIGN KEY (`product_id`) REFERENCES `products` (`id`)
@@ -241,6 +247,8 @@ CREATE TABLE `product_claims` (
   `claimed_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_product_claims_code` (`product_code_id`),
+  UNIQUE KEY `uq_product_claims_id_user_product` (`id`, `user_id`, `product_id`),
+  KEY `idx_product_claims_code_batch_product` (`product_code_id`, `batch_id`, `product_id`),
   KEY `idx_product_claims_user_date` (`user_id`, `claimed_at`),
   KEY `idx_product_claims_product_date` (`product_id`, `claimed_at`),
   KEY `idx_product_claims_batch` (`batch_id`),
@@ -251,6 +259,9 @@ CREATE TABLE `product_claims` (
     ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_product_claims_code`
     FOREIGN KEY (`product_code_id`) REFERENCES `product_codes` (`id`)
+    ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_product_claims_code_batch_product`
+    FOREIGN KEY (`product_code_id`, `batch_id`, `product_id`) REFERENCES `product_codes` (`id`, `batch_id`, `product_id`)
     ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_product_claims_batch`
     FOREIGN KEY (`batch_id`) REFERENCES `product_batches` (`id`)
@@ -480,6 +491,7 @@ CREATE TABLE `product_feedback` (
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_product_feedback_claim` (`product_claim_id`),
+  KEY `idx_product_feedback_claim_user_product` (`product_claim_id`, `user_id`, `product_id`),
   KEY `idx_product_feedback_product_visible` (`product_id`, `is_visible`, `created_at`),
   KEY `idx_product_feedback_user` (`user_id`),
   CONSTRAINT `fk_product_feedback_user`
@@ -490,6 +502,9 @@ CREATE TABLE `product_feedback` (
     ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_product_feedback_claim`
     FOREIGN KEY (`product_claim_id`) REFERENCES `product_claims` (`id`)
+    ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_product_feedback_claim_user_product`
+    FOREIGN KEY (`product_claim_id`, `user_id`, `product_id`) REFERENCES `product_claims` (`id`, `user_id`, `product_id`)
     ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `chk_product_feedback_rating` CHECK (`rating` BETWEEN 1 AND 5)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -158,13 +158,14 @@ erDiagram
     products ||--o{ campaign_products : "targeted_by"
     products ||--o{ product_feedback : "receives"
 
-    product_batches ||--o{ product_codes : "contains"
-    product_codes ||--o| product_claims : "redeemed_by_one"
+    product_batches ||--o{ product_codes : "contains (id, product_id)"
+    product_batches ||--o{ product_claims : "recorded_on"
+    product_codes ||--o| product_claims : "redeemed_by_one (id, batch_id, product_id)"
 
     campaigns ||--o{ campaign_products : "includes"
     campaigns ||--o{ product_claims : "bonuses"
 
-    product_claims ||--o| product_feedback : "verifies"
+    product_claims ||--o| product_feedback : "verifies (id, user_id, product_id)"
 
     rewards ||--o{ reward_redemptions : "fulfilled_via"
     membership_tiers ||--o{ rewards : "gates"
@@ -173,12 +174,20 @@ erDiagram
     challenges ||--o{ customer_challenges : "enrolled_in"
 ```
 
+### Composite Relational Integrity Constraints
+
+Beyond single-column foreign keys, `database/schema.sql` enforces cross-table structural consistency at the database level:
+- **Code-to-Batch-to-Product Consistency**: `product_codes (batch_id, product_id)` references `product_batches (id, product_id)` via `uq_product_batches_id_product`, preventing a product code from referencing a batch that belongs to a different product.
+- **Claim-to-Code-to-Batch-to-Product Consistency**: `product_claims (product_code_id, batch_id, product_id)` references `product_codes (id, batch_id, product_id)` via `uq_product_codes_id_batch_product`, preventing a claim from mixing mismatched code, batch, and product IDs.
+- **Feedback-to-Claim-to-Customer-to-Product Consistency**: `product_feedback (product_claim_id, user_id, product_id)` references `product_claims (id, user_id, product_id)` via `uq_product_claims_id_user_product`, ensuring feedback cannot reference another customer's claim or a different product.
+
 ### Authoritative Points Ledger & Balance Reconciliation
 
 - `points_ledger` is **append-only**. Corrections or cancellations never `UPDATE` or `DELETE` historical ledger rows; instead, compensating entries (`redemption_refund`, `claim_reversal`, `admin_adjustment`) are inserted.
 - **Available Balance**: Calculated inside transactions as `COALESCE(SUM(points_delta), 0)` for `user_id` while holding a row-level lock (`SELECT id FROM users WHERE id = ? FOR UPDATE`) to serialize concurrent claims/redemptions for the same customer.
+- **Lifetime Earned Points (Tier Calculation)**: Calculated as `GREATEST(COALESCE(SUM(points_delta), 0), 0)` across `entry_type IN ('claim_base', 'campaign_bonus', 'challenge_reward', 'claim_reversal')`. Redemption debits (`redemption_debit`) and refunds (`redemption_refund`) never reduce or alter lifetime tier points, whereas a `claim_reversal` (negative `points_delta`) deducts the reversed points from `customer_memberships.lifetime_points_cache` and re-evaluates `customer_memberships.tier_id` so invalidated claims cannot leave tier status inflated.
 - `balance_after` on each ledger row provides an immutable running audit snapshot.
-- `customer_memberships.lifetime_points_cache` caches cumulative earned points (`claim_base`, `campaign_bonus`, `challenge_reward`) for fast UI display and is always reconcilable against `points_ledger`.
+- `customer_memberships.lifetime_points_cache` caches net lifetime earned points for fast UI display and is always reconcilable against `points_ledger`.
 
 ---
 

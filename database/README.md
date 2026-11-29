@@ -44,9 +44,12 @@ Designed and verified against the XAMPP Windows database target:
   ```
 - **Lifetime points earned** (used to compute membership tier progression and reconcile `customer_memberships.lifetime_points_cache`):
   ```sql
-  SELECT COALESCE(SUM(points_delta), 0) AS lifetime_points
+  SELECT GREATEST(COALESCE(SUM(points_delta), 0), 0) AS lifetime_points
   FROM points_ledger
   WHERE user_id = ?
-    AND entry_type IN ('claim_base', 'campaign_bonus', 'challenge_reward');
+    AND entry_type IN ('claim_base', 'campaign_bonus', 'challenge_reward', 'claim_reversal');
   ```
-- **Reconciliation check**: An admin reconciliation query or script can compare `customer_memberships.lifetime_points_cache` against the `points_ledger` sum above and verify that `SUM(points_delta) >= 0` for every customer.
+  - `redemption_debit` and `redemption_refund` entries are excluded so spending points on rewards never demotes a customer's membership tier.
+  - `claim_reversal` entries (negative `points_delta`) are included so reversed or invalidated claims deduct from lifetime tier points and trigger tier re-evaluation rather than leaving tier points inflated.
+  - `admin_adjustment` entries are excluded from tier-qualifying lifetime points by default (affecting spendable wallet balance only).
+- **Reconciliation check**: An admin reconciliation query or script compares `customer_memberships.lifetime_points_cache` against the `points_ledger` lifetime query above, confirms `customer_memberships.tier_id` matches the highest active tier `<= lifetime_points`, and verifies `SUM(points_delta) >= 0` for every customer.
