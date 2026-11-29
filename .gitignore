@@ -1,0 +1,20 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies
+/vendor/
+
+# Logs & temporary storage
+/storage/logs/*
+!/storage/logs/.gitkeep
+
+# Generated exports / uploads (if any added later)
+/storage/exports/*
+
+# IDE & OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
