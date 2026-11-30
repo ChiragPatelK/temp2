@@ -31,21 +31,33 @@
         </tr>
       </thead>
       <tbody>
-        <?php foreach ($data['feedback'] as $fb): ?>
-        <tr data-tr-row data-tr-status="<?= e($fb['status']) ?>">
-          <td><div class="fw-semibold"><?= e($fb['product']) ?></div><code><?= e($fb['claim_ref']) ?></code></td>
-          <td class="small"><?= e($fb['customer']) ?></td>
+        <?php if (empty($feedbackRows)): ?>
+        <tr>
+          <td colspan="7" class="text-center py-4 text-tr-muted">No verified product feedback submitted yet.</td>
+        </tr>
+        <?php else: ?>
+        <?php foreach ($feedbackRows as $fb):
+          $visKey = !empty($fb['is_visible']) ? 'visible' : 'hidden';
+        ?>
+        <tr data-tr-row data-tr-status="<?= e($visKey) ?>">
+          <td><div class="fw-semibold"><?= e($fb['product_name']) ?></div><code>Claim #<?= e($fb['product_claim_id']) ?></code></td>
+          <td class="small"><?= e($fb['customer_name']) ?></td>
           <td><span class="tr-badge tr-badge-warning"><?= tr_icon('star', 'tr-icon') ?><span><?= e($fb['rating']) ?>/5</span></span></td>
-          <td class="small"><div class="fw-semibold"><?= e($fb['title']) ?></div><div class="text-tr-muted"><?= e($fb['comment']) ?></div></td>
-          <td class="small text-tr-muted"><?= e($fb['date']) ?></td>
-          <td><?= tr_status_badge($fb['status']) ?></td>
+          <td class="small"><div class="fw-semibold"><?= e($fb['title'] ?: '—') ?></div><div class="text-tr-muted"><?= e($fb['comment'] ?: '') ?></div></td>
+          <td class="small text-tr-muted"><?= e(substr((string)$fb['created_at'], 0, 10)) ?></td>
+          <td><?= tr_status_badge($visKey) ?></td>
           <td class="text-end text-nowrap">
-            <button type="button" class="btn btn-tr-outline btn-sm" data-bs-toggle="modal" data-bs-target="#feedbackModModal">
-              <?= $fb['status'] === 'visible' ? 'Hide' : 'Restore' ?>
-            </button>
+            <form method="post" action="index.php?page=admin/feedback/toggle" class="d-inline">
+              <?= tr_csrf_field() ?>
+              <input type="hidden" name="feedback_id" value="<?= e($fb['id']) ?>">
+              <button type="submit" class="btn btn-tr-outline btn-sm">
+                <?= $visKey === 'visible' ? 'Hide' : 'Restore' ?>
+              </button>
+            </form>
           </td>
         </tr>
         <?php endforeach; ?>
+        <?php endif; ?>
         <tr data-tr-empty-row class="d-none">
           <td colspan="7" class="text-center py-4 text-tr-muted">No product feedback matches this filter.</td>
         </tr>
@@ -53,22 +65,3 @@
     </table>
   </div>
 </section>
-
-<!-- Moderation Modal -->
-<div class="modal fade" id="feedbackModModal" tabindex="-1" aria-labelledby="feedbackModModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content" style="border-radius: 16px;">
-      <div class="modal-header">
-        <h2 class="modal-title h5 fw-bold" id="feedbackModModalLabel">Toggle Review Visibility</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body small text-tr-muted">
-        Admins can moderate abusive or off-topic reviews via <code>product_feedback.is_visible</code> while preserving the verified claim link.
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-tr-outline btn-sm" data-bs-dismiss="modal">Cancel</button>
-        <button type="button" class="btn btn-tr-primary btn-sm" data-bs-dismiss="modal">Confirm Preview</button>
-      </div>
-    </div>
-  </div>
-</div>

@@ -31,10 +31,21 @@ $submittedCode = $res['display_code'] ?? '';
       <span class="fw-semibold text-tr-primary">+<?= e(number_format((int)$res['bonus_points'])) ?> pts</span>
     </div>
     <?php endif; ?>
+    <?php if ((int)($res['challenge_bonus'] ?? 0) > 0): ?>
+    <div class="d-flex justify-content-between small mb-2">
+      <span class="text-tr-muted">Challenge Bonus (<?= e(implode(', ', $res['completed_challenges'] ?? [])) ?>)</span>
+      <span class="fw-semibold text-tr-primary">+<?= e(number_format((int)$res['challenge_bonus'])) ?> pts</span>
+    </div>
+    <?php endif; ?>
     <div class="d-flex justify-content-between border-top pt-2 fw-bold">
-      <span>Updated Balance</span>
+      <span>Updated Balance<?= !empty($res['tier_name']) ? ' (' . e($res['tier_name']) . ' Tier)' : '' ?></span>
       <span class="text-tr-primary"><?= e(number_format((int)($res['updated_balance'] ?? 0))) ?> pts</span>
     </div>
+    <?php if (!empty($res['newly_awarded_badges'])): ?>
+    <div class="small text-tr-primary border-top pt-2 mt-2 fw-semibold">
+      Badge Unlocked: <?= e(implode(', ', $res['newly_awarded_badges'])) ?>
+    </div>
+    <?php endif; ?>
   </div>
 
   <!-- Explicit Authenticity-Verification Limitation Notice -->

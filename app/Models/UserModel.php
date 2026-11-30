@@ -122,4 +122,21 @@ final class UserModel
         $stmt->bindValue(':id', $userId, PDO::PARAM_INT);
         $stmt->execute();
     }
+
+    public function allCustomersWithStats(): array
+    {
+        $sql = "SELECT u.id, u.full_name, u.email, u.status, u.created_at,
+                       COALESCE(mt.name, 'Bronze') AS tier_name,
+                       COALESCE(SUM(pl.points_delta), 0) AS available_points,
+                       GREATEST(COALESCE(SUM(CASE WHEN pl.entry_type IN ('claim_base','campaign_bonus','challenge_reward','claim_reversal') THEN pl.points_delta ELSE 0 END), 0), 0) AS lifetime_points,
+                       (SELECT COUNT(*) FROM product_claims pc WHERE pc.user_id = u.id AND pc.claim_status <> 'reversed') AS claims_count
+                FROM users u
+                LEFT JOIN customer_memberships cm ON cm.user_id = u.id
+                LEFT JOIN membership_tiers mt ON mt.id = cm.tier_id
+                LEFT JOIN points_ledger pl ON pl.user_id = u.id
+                WHERE u.role = 'customer'
+                GROUP BY u.id
+                ORDER BY u.id DESC";
+        return $this->pdo->query($sql)->fetchAll();
+    }
 }

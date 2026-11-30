@@ -40,4 +40,9 @@ return [
         'code_encryption_key' => Env::get('CODE_ENCRYPTION_KEY', ''),
         'code_key_version' => Env::getInt('CODE_KEY_VERSION', 1),
     ],
+    'loyalty' => [
+        'campaign_stacking_enabled' => Env::getBool('CAMPAIGN_STACKING_ENABLED', false),
+        'points_expiry_days' => max(0, Env::getInt('POINTS_EXPIRY_DAYS', 0)),
+        'points_expiry_warning_days' => max(1, Env::getInt('POINTS_EXPIRY_WARNING_DAYS', 30)),
+    ],
 ];

@@ -13,6 +13,35 @@ $rewardsList = $liveRewards ?? [];
   <a href="<?= e(tr_url('customer/redemptions')) ?>" class="btn btn-tr-outline btn-sm">My Redemptions</a>
 </section>
 
+<?php $recList = $recommendations ?? []; ?>
+<?php if (!empty($recList)): ?>
+<!-- Rule-Based Personalized Recommendations (Enhancement 7) -->
+<section class="mb-3" aria-labelledby="rec-heading">
+  <h2 id="rec-heading" class="h6 fw-bold mb-2">Recommended For You</h2>
+  <p class="small text-tr-muted mb-2">Transparent rule-based match from your claimed product categories, current balance, and tier.</p>
+  <?php foreach ($recList as $rw):
+    $recCost = (int)$rw['points_cost'];
+    $recStock = (int)$rw['stock_quantity'];
+    $affordable = $available >= $recCost;
+  ?>
+  <article class="tr-card-soft p-3 mb-2">
+    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+      <div>
+        <span class="tr-badge tr-badge-success mb-1"><?= tr_icon('star', 'tr-icon') ?><span>Recommended</span></span>
+        <h3 class="h6 fw-bold mb-0"><?= e($rw['name']) ?></h3>
+        <div class="small text-tr-muted"><?= e($rw['category']) ?> &middot; <?= e($recStock) ?> in stock</div>
+      </div>
+      <div class="text-end fw-bold text-tr-primary text-nowrap"><?= e(number_format($recCost)) ?> pts</div>
+    </div>
+    <p class="small text-tr-muted mb-2"><?= e($rw['match_reason'] ?? $rw['description'] ?? '') ?></p>
+    <a href="<?= e(tr_url('customer/reward-redeem', ['reward_id' => $rw['id']])) ?>" class="btn <?= $affordable ? 'btn-tr-primary' : 'btn-tr-outline' ?> btn-sm w-100">
+      <?= $affordable ? 'Preview &amp; Redeem' : 'View Reward Preview' ?>
+    </a>
+  </article>
+  <?php endforeach; ?>
+</section>
+<?php endif; ?>
+
 <!-- Full Rewards Catalogue with Search & Filter -->
 <section data-tr-filter-table="#rewards-catalog-list">
   <div class="tr-card p-3 mb-3">

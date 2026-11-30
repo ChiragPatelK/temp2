@@ -148,50 +148,81 @@ $closestRewards = $hasAffordable
   <?php endif; ?>
 </section>
 
-<!-- Additional Enhancement 3: Optional Expiry Nudge Policy Preview (Disabled by Default) -->
+<!-- Additional Enhancement 3: Points Expiry Policy & Nudge (Disabled by Default) -->
+<?php
+$expDays = (int)($expiryDays ?? 0);
+$expNudge = $expiryNudge ?? null;
+?>
 <section class="tr-card p-3 mb-3" aria-labelledby="expiry-heading">
   <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
     <h2 id="expiry-heading" class="h6 fw-bold mb-0">Points Expiry Policy</h2>
-    <div class="form-check form-switch m-0">
-      <input class="form-check-input" type="checkbox" role="switch" id="toggle-expiry-preview" aria-label="Preview optional points expiry nudge">
-      <label class="form-check-label small text-tr-muted" for="toggle-expiry-preview">Preview Nudge</label>
-    </div>
+    <span class="tr-badge <?= $expDays > 0 ? 'tr-badge-warning' : 'tr-badge-success' ?>">
+      <?= $expDays > 0 ? e($expDays) . ' Days Policy' : 'No Expiry' ?>
+    </span>
   </div>
 
-  <div id="expiry-disabled-state" class="tr-card-soft p-3 small">
+  <?php if ($expDays <= 0): ?>
+  <div class="tr-card-soft p-3 small">
     <div class="fw-semibold text-tr-primary mb-1 d-flex align-items-center gap-1">
       <?= tr_icon('check-circle', 'tr-icon') ?>
       <span>No Points Expiry Active (Default Policy)</span>
     </div>
-    <p class="mb-0 text-tr-muted">Your points do not expire under the default configuration (<code>POINTS_EXPIRY_DAYS=0</code>). Toggle preview above to inspect the optional nudge UI.</p>
+    <p class="mb-0 text-tr-muted">Your points do not expire under the default configuration (<code>POINTS_EXPIRY_DAYS=0</code>).</p>
   </div>
-
-  <div id="expiry-active-nudge" class="tr-card-amber p-3 small d-none" role="status">
+  <?php elseif ($expNudge !== null): ?>
+  <div class="tr-card-amber p-3 small" role="status">
     <div class="fw-bold mb-1 d-flex align-items-center gap-1">
       <?= tr_icon('alert', 'tr-icon') ?>
-      <span>120 pts expiring within 18 days (Policy Preview)</span>
+      <span><?= e(number_format((int)$expNudge['expiring_points'])) ?> pts expiring soon (by <?= e(substr((string)$expNudge['earliest_expires_at'], 0, 10)) ?>)</span>
     </div>
+    <?php if (!empty($expNudge['suggested_reward'])):
+      $sug = $expNudge['suggested_reward'];
+    ?>
     <p class="mb-2 text-tr-muted">Highest-cost eligible reward you can afford right now (never auto-redeemed):</p>
     <div class="d-flex justify-content-between align-items-center bg-white rounded-3 p-2 border" style="border-color: var(--tr-border) !important;">
       <div>
-        <div class="fw-semibold">Eco-Friendly Microfiber Cleaning Kit</div>
-        <div class="text-tr-muted">400 pts &middot; 4 left in stock</div>
+        <div class="fw-semibold"><?= e($sug['name']) ?></div>
+        <div class="text-tr-muted"><?= e(number_format((int)$sug['points_cost'])) ?> pts &middot; <?= e($sug['stock_quantity']) ?> left in stock</div>
       </div>
-      <a href="<?= e(tr_url('customer/reward-redeem', ['reward_id' => 4])) ?>" class="btn btn-tr-primary btn-sm">Preview</a>
+      <a href="<?= e(tr_url('customer/reward-redeem', ['reward_id' => $sug['id']])) ?>" class="btn btn-tr-primary btn-sm">Preview</a>
     </div>
+    <?php else: ?>
+    <p class="mb-0 text-tr-muted">Claim more codes or browse the rewards catalogue before these points expire.</p>
+    <?php endif; ?>
   </div>
+  <?php else: ?>
+  <div class="tr-card-soft p-3 small">
+    <div class="fw-semibold text-tr-primary mb-1 d-flex align-items-center gap-1">
+      <?= tr_icon('check-circle', 'tr-icon') ?>
+      <span>Points Expiry Active (<?= e($expDays) ?> Days)</span>
+    </div>
+    <p class="mb-0 text-tr-muted">None of your points are expiring within the upcoming warning window.</p>
+  </div>
+  <?php endif; ?>
 </section>
 
 <!-- Active Challenge & Campaign Quick Links -->
+<?php
+$campCount = (int)($activeCampaignCount ?? 0);
+$chList = $liveChallenges ?? [];
+$firstCh = $chList[0] ?? null;
+?>
 <section class="tr-card p-3 mb-3" aria-labelledby="explore-heading">
   <h2 id="explore-heading" class="h6 fw-bold mb-3">Challenges &amp; Campaigns</h2>
   <div class="d-grid gap-2">
     <a href="<?= e(tr_url('customer/campaigns')) ?>" class="btn btn-tr-outline justify-content-between">
-      <span class="d-inline-flex align-items-center gap-2"><?= tr_icon('megaphone', 'tr-icon text-tr-primary') ?> 2 Active Bonus Campaigns</span>
+      <span class="d-inline-flex align-items-center gap-2"><?= tr_icon('megaphone', 'tr-icon text-tr-primary') ?> <?= e($campCount) ?> Active Bonus Campaign<?= $campCount === 1 ? '' : 's' ?></span>
       <?= tr_icon('arrow-right', 'tr-icon') ?>
     </a>
     <a href="<?= e(tr_url('customer/badges-challenges')) ?>" class="btn btn-tr-outline justify-content-between">
-      <span class="d-inline-flex align-items-center gap-2"><?= tr_icon('award', 'tr-icon text-tr-primary') ?> Monthly Challenge: 2/3 Beverage Claims</span>
+      <span class="d-inline-flex align-items-center gap-2">
+        <?= tr_icon('award', 'tr-icon text-tr-primary') ?>
+        <?php if ($firstCh !== null): ?>
+          <?= e($firstCh['title']) ?>: <?= e($firstCh['progress']) ?>/<?= e($firstCh['target']) ?>
+        <?php else: ?>
+          Badges &amp; Monthly Challenges
+        <?php endif; ?>
+      </span>
       <?= tr_icon('arrow-right', 'tr-icon') ?>
     </a>
     <a href="<?= e(tr_url('customer/feedback')) ?>" class="btn btn-tr-outline justify-content-between">

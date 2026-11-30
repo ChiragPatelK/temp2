@@ -37,4 +37,63 @@ final class FraudEventModel
         $stmt->bindValue(':ip_hash', $ipHash, $ipHash === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
         $stmt->execute();
     }
+
+    public function allAdmin(int $limit = 100): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT fe.*, u.full_name AS customer_name, u.email AS customer_email,
+                    pc.serial_number AS code_serial
+             FROM fraud_events fe
+             LEFT JOIN users u ON u.id = fe.user_id
+             LEFT JOIN product_codes pc ON pc.id = fe.product_code_id
+             ORDER BY fe.id DESC
+             LIMIT :lim'
+        );
+        $stmt->bindValue(':lim', max(1, min(300, $limit)), PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetchAll();
+    }
+
+    public function findById(int $id): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM fraud_events WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch();
+        return $row !== false ? $row : null;
+    }
+
+    public function updateReviewStatus(int $id, string $status, int $reviewedBy, ?string $notes): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE fraud_events
+             SET review_status = :status,
+                 reviewed_by = :reviewed_by,
+                 reviewed_at = NOW(),
+                 resolution_notes = :notes
+             WHERE id = :id'
+        );
+        $stmt->execute([
+            ':id' => $id,
+            ':status' => $status,
+            ':reviewed_by' => $reviewedBy,
+            ':notes' => ($notes !== null && trim($notes) !== '') ? trim($notes) : null,
+        ]);
+    }
+
+    public function countDistinctUsersByIpInWindow(string $ipHash, int $hours = 24): int
+    {
+        if ($ipHash === '') {
+            return 0;
+        }
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(DISTINCT user_id)
+             FROM product_claims
+             WHERE ip_hash = :ip_hash
+               AND claimed_at >= DATE_SUB(NOW(), INTERVAL :hrs HOUR)'
+        );
+        $stmt->bindValue(':ip_hash', $ipHash, PDO::PARAM_STR);
+        $stmt->bindValue(':hrs', max(1, $hours), PDO::PARAM_INT);
+        $stmt->execute();
+        return (int)$stmt->fetchColumn();
+    }
 }

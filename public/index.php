@@ -4,9 +4,11 @@
  */
 declare(strict_types=1);
 
+use App\Controllers\Admin\AdminEnhancementsController;
 use App\Controllers\Admin\AdminLoyaltyController;
 use App\Controllers\Admin\AdminPortalController;
 use App\Controllers\AuthController;
+use App\Controllers\Customer\CustomerEnhancementsController;
 use App\Controllers\Customer\CustomerLoyaltyController;
 use App\Controllers\Customer\CustomerPortalController;
 use App\Core\Database;
@@ -19,10 +21,14 @@ use App\Middleware\CsrfMiddleware;
 use App\Middleware\GuestMiddleware;
 use App\Middleware\RoleMiddleware;
 use App\Models\AuditLogModel;
+use App\Models\BadgeChallengeModel;
 use App\Models\BatchModel;
+use App\Models\CampaignModel;
 use App\Models\ClaimModel;
+use App\Models\FeedbackModel;
 use App\Models\FraudEventModel;
 use App\Models\LedgerModel;
+use App\Models\MembershipModel;
 use App\Models\ProductCodeModel;
 use App\Models\ProductModel;
 use App\Models\RateLimitModel;
@@ -33,8 +39,13 @@ use App\Services\AuthService;
 use App\Services\BatchCodeService;
 use App\Services\ClaimService;
 use App\Services\CryptoCodeService;
+use App\Services\FeedbackService;
+use App\Services\FraudReviewService;
+use App\Services\GamificationService;
 use App\Services\LedgerService;
+use App\Services\MembershipService;
 use App\Services\QrCodeSvgService;
+use App\Services\RecommendationService;
 use App\Services\RewardService;
 
 $config = require dirname(__DIR__) . '/app/Core/bootstrap.php';
@@ -76,19 +87,73 @@ $ledger = new LedgerModel($pdo);
 $rewards = new RewardModel($pdo);
 $redemptions = new RedemptionModel($pdo);
 $fraudEvents = new FraudEventModel($pdo);
+$membershipsModel = new MembershipModel($pdo);
+$campaignsModel = new CampaignModel($pdo);
+$badgeChallengeModel = new BadgeChallengeModel($pdo);
+$feedbackModel = new FeedbackModel($pdo);
 
 // Services
 $authService = new AuthService($users, $rateLimits, $audit, $config['security'], $config['app']['ip_hash_key']);
 $ledgerService = new LedgerService($ledger);
+$membershipService = new MembershipService($membershipsModel, $ledger);
+$gamificationService = new GamificationService($badgeChallengeModel, $ledger);
+$recommendationService = new RecommendationService($rewards, $claims, $ledger);
+$feedbackService = new FeedbackService($feedbackModel, $gamificationService, $audit);
+$fraudReviewService = new FraudReviewService($fraudEvents, $audit);
 $batchCodeService = new BatchCodeService($pdo, $batches, $productCodes, $cryptoService, $audit);
 $qrSvgService = new QrCodeSvgService();
-$claimService = new ClaimService($pdo, $productCodes, $claims, $ledger, $rateLimits, $fraudEvents, $cryptoService, $config['security']);
+$claimService = new ClaimService(
+    $pdo,
+    $productCodes,
+    $claims,
+    $ledger,
+    $rateLimits,
+    $fraudEvents,
+    $cryptoService,
+    $config['security'],
+    $config['loyalty'],
+    $campaignsModel,
+    $membershipService,
+    $gamificationService
+);
 $rewardService = new RewardService($pdo, $rewards, $redemptions, $ledger, $audit);
 
 // Controllers
 $authController = new AuthController($authService, $config['session']);
-$customerLoyalty = new CustomerLoyaltyController($claimService, $ledgerService, $rewardService, $rewards, $redemptions);
+$customerLoyalty = new CustomerLoyaltyController(
+    $claimService,
+    $ledgerService,
+    $rewardService,
+    $rewards,
+    $redemptions,
+    $membershipService,
+    $recommendationService,
+    $campaignsModel,
+    $gamificationService,
+    $config['loyalty']
+);
+$customerEnhancements = new CustomerEnhancementsController(
+    $ledgerService,
+    $membershipService,
+    $campaignsModel,
+    $gamificationService,
+    $feedbackModel,
+    $feedbackService,
+    $config['loyalty']
+);
 $adminLoyalty = new AdminLoyaltyController($products, $batches, $productCodes, $rewards, $redemptions, $batchCodeService, $qrSvgService, $rewardService, $audit);
+$adminEnhancements = new AdminEnhancementsController(
+    $campaignsModel,
+    $products,
+    $membershipsModel,
+    $fraudEvents,
+    $fraudReviewService,
+    $feedbackModel,
+    $feedbackService,
+    $users,
+    $audit,
+    $config['loyalty']
+);
 $customerPortal = new CustomerPortalController();
 $adminPortal = new AdminPortalController();
 
@@ -134,19 +199,17 @@ $router->get('customer/reward-redeem', [$customerLoyalty, 'showRewardPreview'], 
 $router->post('customer/redemptions',  [$customerLoyalty, 'submitRedemption'],  $customerPostGuards);
 $router->get('customer/redemptions',   [$customerLoyalty, 'redemptions'],       $customerGuards);
 
-// Remaining Phase 5-6 Customer screens (still sample data)
-$customerSamplePages = [
-    'customer/campaigns'         => ['view' => 'customer/campaigns.php',         'nav' => 'home',    'title' => 'Bonus Campaigns'],
-    'customer/tiers'             => ['view' => 'customer/tiers.php',             'nav' => 'profile', 'title' => 'Membership Levels'],
-    'customer/badges-challenges' => ['view' => 'customer/badges_challenges.php', 'nav' => 'profile', 'title' => 'Badges & Challenges'],
-    'customer/feedback'          => ['view' => 'customer/feedback.php',          'nav' => 'profile', 'title' => 'Product Feedback'],
-    'customer/profile'           => ['view' => 'customer/profile.php',           'nav' => 'profile', 'title' => 'Profile & Settings'],
-];
-foreach ($customerSamplePages as $pageKey => $meta) {
-    $router->get($pageKey, static function (Request $req) use ($customerPortal, $meta): void {
-        $customerPortal->show($req, $meta['view'], $meta);
-    }, $customerGuards);
-}
+// Phase 5 Customer Enhancement Routes
+$router->get('customer/campaigns',         [$customerEnhancements, 'campaigns'],        $customerGuards);
+$router->get('customer/tiers',             [$customerEnhancements, 'tiers'],            $customerGuards);
+$router->get('customer/badges-challenges', [$customerEnhancements, 'badgesChallenges'], $customerGuards);
+$router->get('customer/feedback',          [$customerEnhancements, 'showFeedback'],     $customerGuards);
+$router->post('customer/feedback',         [$customerEnhancements, 'submitFeedback'],   $customerPostGuards);
+
+// Remaining Customer profile view
+$router->get('customer/profile', static function (Request $req) use ($customerPortal): void {
+    $customerPortal->show($req, 'customer/profile.php', ['view' => 'customer/profile.php', 'nav' => 'profile', 'title' => 'Profile & Settings']);
+}, $customerGuards);
 
 // Protected Admin Portal Routes (Role: admin)
 $adminGuards = [AuthMiddleware::handle('admin/login'), RoleMiddleware::requireRole('admin', $audit)];
@@ -167,13 +230,18 @@ $router->post('admin/rewards/save',  [$adminLoyalty, 'saveReward'],            $
 $router->get('admin/redemptions',    [$adminLoyalty, 'redemptions'],           $adminGuards);
 $router->post('admin/redemptions/status', [$adminLoyalty, 'transitionRedemption'], $adminPostGuards);
 
-// Remaining Phase 5-6 Admin screens (still sample data)
+// Phase 5 Admin Enhancement Routes
+$router->get('admin/campaigns',        [$adminEnhancements, 'campaigns'],      $adminGuards);
+$router->post('admin/campaigns/save',  [$adminEnhancements, 'saveCampaign'],   $adminPostGuards);
+$router->get('admin/fraud',            [$adminEnhancements, 'fraud'],          $adminGuards);
+$router->post('admin/fraud/review',    [$adminEnhancements, 'reviewFraud'],    $adminPostGuards);
+$router->get('admin/feedback',         [$adminEnhancements, 'feedback'],       $adminGuards);
+$router->post('admin/feedback/toggle', [$adminEnhancements, 'toggleFeedback'], $adminPostGuards);
+$router->get('admin/customers',        [$adminEnhancements, 'customers'],      $adminGuards);
+
+// Remaining Phase 6 Admin screens (analytics & audit log)
 $adminSamplePages = [
     'admin/dashboard' => ['view' => 'admin/dashboard.php', 'nav' => 'dashboard', 'title' => 'Admin Dashboard', 'subtitle' => 'Loyalty operations, batch code velocity & suspicious activity overview', 'charts' => true],
-    'admin/campaigns' => ['view' => 'admin/campaigns.php', 'nav' => 'campaigns', 'title' => 'Campaign Management', 'subtitle' => 'Configure smart bonus windows and targeted SKUs'],
-    'admin/customers' => ['view' => 'admin/customers.php', 'nav' => 'customers', 'title' => 'Customer Management', 'subtitle' => 'Inspect customer balances, tiers, and account statuses'],
-    'admin/fraud'     => ['view' => 'admin/fraud.php',     'nav' => 'fraud',     'title' => 'Fraud Monitoring & Review Queue', 'subtitle' => 'Review flagged anomalies without automated bans'],
-    'admin/feedback'  => ['view' => 'admin/feedback.php',  'nav' => 'feedback',  'title' => 'Feedback & Reviews Management', 'subtitle' => 'Moderate verified-claim customer product reviews'],
     'admin/audit-log' => ['view' => 'admin/audit_log.php', 'nav' => 'audit',     'title' => 'Audit Log', 'subtitle' => 'Immutable security, export, reprint, and administrative trail'],
 ];
 foreach ($adminSamplePages as $pageKey => $meta) {

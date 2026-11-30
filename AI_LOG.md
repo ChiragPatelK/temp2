@@ -242,11 +242,29 @@ For every phase or significant task, append an entry using the structure below:
   - Prior `ProductCodeModel::findForExport()` did not lock selected `product_codes` rows with `FOR UPDATE`, and `BatchCodeService::prepareExportOrReprint()` did not recheck status inside the locked loop before decrypting.
   - Prior `BatchCodeService::generateForBatch()` read the batch outside the transaction without `FOR UPDATE`, and `ProductCodeModel::maxSequenceForBatch()` used `COUNT(*)` instead of parsing the maximum existing serial sequence.
   - Physical camera QR scanning via `html5-qrcode` in a live browser remains outside the CLI automated test suite.
-- **Human Review & Corrections Applied**: *(Awaiting Phase 4 approval before starting Phase 5)*
+- **Human Review & Corrections Applied**: Approved by human reviewer; Phase 5 started.
 
-## Phase 5 — Eight Approved Enhancements Plus Four Additional Enhancements *(Pending)*
+## Phase 5 — Eight Approved Enhancements Plus Four Additional Enhancements *(Completed — Awaiting Review)*
 
-- *To be recorded when Phase 5 begins.*
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Implemented all 12 approved enhancements (8 core blueprint enhancements + 4 additional enhancements) using the existing Phase 1–4 schema and MVC architecture, without starting Phase 6 analytics or committing.
+- **AI Output Summary**:
+  - Updated `config/app.php` with `loyalty` config (`CAMPAIGN_STACKING_ENABLED=false`, `POINTS_EXPIRY_DAYS=0`, `POINTS_EXPIRY_WARNING_DAYS=30`).
+  - Added models: `MembershipModel`, `CampaignModel`, `BadgeChallengeModel`, `FeedbackModel`; extended `FraudEventModel` (`allAdmin`, `updateReviewStatus`, `countDistinctUsersByIpInWindow`), `LedgerModel` (`allocateFifoDebit`, `allocateClaimReversal`, `getExpiringPointsSummary`, `getExpiredUnconsumedTotal`), `ClaimModel` (`getClaimedProductCategories`, `findByIdForUpdate`, `markReversed`), and `UserModel` (`allCustomersWithStats`).
+  - Added services: `MembershipService`, `GamificationService`, `FeedbackService`, `RecommendationService`, and `FraudReviewService`.
+  - Updated `ClaimService`, `RewardService`, and `LedgerService` to integrate non-stacking/stacking campaigns, `min_tier_id` + `max_claims_per_user`, `multi_account_pattern` fraud flagging, synchronous challenge/badge awards, tier progression, FIFO `points_ledger_allocations`, optional expiry, and targeted `claim_reversal` deficit handling.
+  - Added `CustomerEnhancementsController` & `AdminEnhancementsController`, updated `CustomerLoyaltyController` and `public/index.php` routes, and wired customer (`dashboard`, `claim_result`, `rewards`, `tiers`, `campaigns`, `badges_challenges`, `feedback`) and admin (`campaigns`, `fraud`, `feedback`, `customers`) views.
+  - Created `tests/phase5_enhancements_test.php` and updated `tests/phase4_loyalty_test.php` cleanup for `points_ledger_allocations` / `customer_badges` / `customer_challenges` FKs.
+- **Verification Performed**:
+  - `php -l` syntax check across all PHP files in `app/`, `config/`, `public/`, `scripts/`, and `tests/` (`ALL_PHP_SYNTAX_OK`, `0` errors).
+  - Executed `tests/phase5_enhancements_test.php` against XAMPP MariaDB `10.4.32` and live PHP HTTP server (`127.0.0.1:8089`): `9 / 9` passed, `0` failed.
+  - Executed Phase 4 regression (`tests/phase4_loyalty_test.php`): `18 / 18` passed, `0` failed.
+  - Executed Phase 3 regression (`tests/phase3_auth_test.php`): `18 / 19` passed, `1` failed (`CLI setup_admin.php fails safely on non-TTY without --password-stdin` — refused earlier with `Refused: Initial admin account already exists` because an admin user already existed in the local DB).
+- **Mistakes / Gaps Found**:
+  - `tests/phase4_loyalty_test.php` cleanup initially lacked `DELETE FROM points_ledger_allocations` before deleting `points_ledger`; updated `tests/phase4_loyalty_test.php` so regression cleanup respects foreign keys.
+  - `membership_tiers.points_multiplier` values remain informational only (`1.00x` applied to claims) pending project-owner confirmation of Unresolved Decision #1 in `ASSUMPTIONS.md`.
+  - Physical browser camera QR scanning (`html5-qrcode`) and manual UI visual layout remain outside CLI automated tests.
+- **Human Review & Corrections Applied**: *(Awaiting Phase 5 review and approval before starting Phase 6)*
 
 ## Phase 6 — Admin Analytics, Testing and Security *(Pending)*
 

@@ -3,16 +3,20 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\CampaignModel;
 use App\Models\ClaimModel;
 use App\Models\FraudEventModel;
 use App\Models\LedgerModel;
+use App\Models\MembershipModel;
+use App\Models\BadgeChallengeModel;
 use App\Models\ProductCodeModel;
 use App\Models\RateLimitModel;
 use PDO;
 
 /**
  * Atomic product-code verification and claim service.
- * Enforces single-use claims, concurrency row locking, rate limiting, and privacy-safe outcomes.
+ * Enforces single-use claims, concurrency row locking, rate limiting, campaign bonuses,
+ * membership tier progression, challenge/badge awards, and privacy-safe outcomes.
  */
 final class ClaimService
 {
@@ -24,6 +28,10 @@ final class ClaimService
     private FraudEventModel $fraudEvents;
     private CryptoCodeService $crypto;
     private array $securityConfig;
+    private array $loyaltyConfig;
+    private CampaignModel $campaigns;
+    private MembershipService $memberships;
+    private GamificationService $gamification;
 
     public function __construct(
         PDO $pdo,
@@ -33,7 +41,11 @@ final class ClaimService
         RateLimitModel $rateLimits,
         FraudEventModel $fraudEvents,
         CryptoCodeService $crypto,
-        array $securityConfig
+        array $securityConfig,
+        array $loyaltyConfig = [],
+        ?CampaignModel $campaigns = null,
+        ?MembershipService $memberships = null,
+        ?GamificationService $gamification = null
     ) {
         $this->pdo = $pdo;
         $this->codes = $codes;
@@ -43,6 +55,10 @@ final class ClaimService
         $this->fraudEvents = $fraudEvents;
         $this->crypto = $crypto;
         $this->securityConfig = $securityConfig;
+        $this->loyaltyConfig = $loyaltyConfig;
+        $this->campaigns = $campaigns ?? new CampaignModel($pdo);
+        $this->memberships = $memberships ?? new MembershipService(new MembershipModel($pdo), $ledger);
+        $this->gamification = $gamification ?? new GamificationService(new BadgeChallengeModel($pdo), $ledger);
     }
 
     /**
@@ -154,21 +170,27 @@ final class ClaimService
             }
 
             $basePoints = (int)$codeRow['base_points'];
-            $campaign = $this->findEligibleSingleCampaign($userId, $productId);
-            $campaignId = null;
-            $campaignName = null;
-            $bonusPoints = 0;
+            $tierProgress = $this->memberships->getCustomerTierProgress($userId);
+            $eligibleCampaigns = $this->campaigns->findEligibleForClaim(
+                $userId,
+                $productId,
+                (int)$tierProgress['tier_sort_order']
+            );
 
-            if ($campaign !== null) {
-                $campaignId = (int)$campaign['id'];
-                $campaignName = (string)$campaign['name'];
-                if ($campaign['campaign_type'] === 'multiplier') {
-                    $mult = (float)$campaign['bonus_value'];
-                    $bonusPoints = max(0, (int)round($basePoints * ($mult - 1.0)));
-                } else {
-                    $bonusPoints = max(0, (int)round((float)$campaign['bonus_value']));
-                }
+            $stacking = !empty($this->loyaltyConfig['campaign_stacking_enabled']);
+            $selectedCampaigns = $this->selectCampaignsForClaim($eligibleCampaigns, $basePoints, $stacking);
+
+            $primaryCampaignId = !empty($selectedCampaigns) ? (int)$selectedCampaigns[0]['campaign']['id'] : null;
+            $campaignName = !empty($selectedCampaigns)
+                ? implode(' + ', array_map(static fn($s) => (string)$s['campaign']['name'], $selectedCampaigns))
+                : null;
+            $bonusPoints = 0;
+            foreach ($selectedCampaigns as $sel) {
+                $bonusPoints += $sel['bonus'];
             }
+
+            $expiryDays = max(0, (int)($this->loyaltyConfig['points_expiry_days'] ?? 0));
+            $expiresAt = $expiryDays > 0 ? date('Y-m-d H:i:s', time() + ($expiryDays * 86400)) : null;
 
             $safeChannel = $channel === 'qr_scan' ? 'qr_scan' : 'manual_entry';
             $claimId = $this->claims->insertClaim(
@@ -176,7 +198,7 @@ final class ClaimService
                 $codeId,
                 $batchId,
                 $productId,
-                $campaignId,
+                $primaryCampaignId,
                 $basePoints,
                 $bonusPoints,
                 $safeChannel,
@@ -197,27 +219,38 @@ final class ClaimService
                 $codeRow['product_name'] . ' (' . $codeRow['serial_number'] . ')',
                 $userId,
                 0,
-                null
+                $expiresAt
             );
 
             $finalBalance = $afterBase;
-            if ($bonusPoints > 0 && $campaignName !== null) {
-                $finalBalance = $afterBase + $bonusPoints;
+            foreach ($selectedCampaigns as $sel) {
+                $cBonus = (int)$sel['bonus'];
+                if ($cBonus <= 0) {
+                    continue;
+                }
+                $finalBalance += $cBonus;
                 $this->ledger->insertEntry(
                     $userId,
                     'campaign_bonus',
-                    $bonusPoints,
+                    $cBonus,
                     $finalBalance,
                     'product_claim',
                     $claimId,
-                    $campaignName . ' (' . $codeRow['product_name'] . ')',
+                    $sel['campaign']['name'] . ' (' . $codeRow['product_name'] . ')',
                     $userId,
                     0,
-                    null
+                    $expiresAt
                 );
             }
 
-            // Velocity anomaly check (flagged for review, never auto-banned)
+            // Phase 5: Challenge & Badge progression (synchronous & idempotent)
+            $gamificationRes = $this->gamification->evaluateAfterClaim($userId, $expiresAt);
+            $finalBalance += (int)$gamificationRes['challenge_bonus_points'];
+
+            // Phase 5: Membership tier progression from net lifetime points
+            $updatedTier = $this->memberships->recalculateCustomerTier($userId);
+
+            // Velocity anomaly & multi-account IP pattern checks (flagged for review, never auto-banned)
             $velocityLimit = max(1, (int)($this->securityConfig['velocity_flag_claims_per_hour'] ?? 10));
             $hourlyClaims = $this->claims->countUserClaimsInLastHour($userId);
             if ($hourlyClaims >= $velocityLimit) {
@@ -227,6 +260,17 @@ final class ClaimService
                     'velocity_anomaly',
                     'high',
                     ['hourly_claims' => $hourlyClaims, 'threshold' => $velocityLimit],
+                    $ipHash
+                );
+            }
+            $distinctUsersIp = $this->fraudEvents->countDistinctUsersByIpInWindow($ipHash, 24);
+            if ($distinctUsersIp >= 3) {
+                $this->fraudEvents->record(
+                    $userId,
+                    $codeId,
+                    'multi_account_pattern',
+                    'medium',
+                    ['distinct_accounts_24h' => $distinctUsersIp],
                     $ipHash
                 );
             }
@@ -241,6 +285,10 @@ final class ClaimService
                 'base_points' => $basePoints,
                 'bonus_points' => $bonusPoints,
                 'campaign_name' => $campaignName,
+                'challenge_bonus' => (int)$gamificationRes['challenge_bonus_points'],
+                'completed_challenges' => $gamificationRes['completed_challenges'],
+                'newly_awarded_badges' => $gamificationRes['newly_awarded_badges'],
+                'tier_name' => $updatedTier['tier_name'],
                 'updated_balance' => $finalBalance,
             ];
         } catch (\Throwable $e) {
@@ -252,24 +300,46 @@ final class ClaimService
         }
     }
 
-    private function findEligibleSingleCampaign(int $userId, int $productId): ?array
+    /**
+     * Computes bonus per eligible campaign and applies non-stacking (default) or stacking policy.
+     *
+     * @return array<int, array{campaign: array, bonus: int}>
+     */
+    private function selectCampaignsForClaim(array $eligibleCampaigns, int $basePoints, bool $stacking): array
     {
-        $sql = 'SELECT c.*
-                FROM campaigns c
-                LEFT JOIN campaign_products cp ON cp.campaign_id = c.id AND cp.product_id = :pid
-                WHERE c.is_active = 1
-                  AND c.starts_at <= NOW()
-                  AND c.ends_at >= NOW()
-                  AND (c.applies_to_all_products = 1 OR cp.product_id IS NOT NULL)
-                  AND (
-                    c.max_claims_per_user IS NULL OR
-                    (SELECT COUNT(*) FROM product_claims pc WHERE pc.user_id = :uid AND pc.campaign_id = c.id) < c.max_claims_per_user
-                  )
-                ORDER BY c.priority ASC, c.id DESC
-                LIMIT 1';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':pid' => $productId, ':uid' => $userId]);
-        $row = $stmt->fetch();
-        return $row !== false ? $row : null;
+        if (empty($eligibleCampaigns)) {
+            return [];
+        }
+
+        $scored = [];
+        foreach ($eligibleCampaigns as $camp) {
+            if ((string)$camp['campaign_type'] === 'multiplier') {
+                $mult = (float)$camp['bonus_value'];
+                $bonus = max(0, (int)round($basePoints * ($mult - 1.0)));
+            } else {
+                $bonus = max(0, (int)round((float)$camp['bonus_value']));
+            }
+            if ($bonus > 0) {
+                $scored[] = ['campaign' => $camp, 'bonus' => $bonus];
+            }
+        }
+
+        if (empty($scored)) {
+            return [];
+        }
+
+        usort($scored, static function (array $a, array $b): int {
+            $pa = (int)$a['campaign']['priority'];
+            $pb = (int)$b['campaign']['priority'];
+            if ($pa !== $pb) {
+                return $pa <=> $pb;
+            }
+            if ($a['bonus'] !== $b['bonus']) {
+                return $b['bonus'] <=> $a['bonus'];
+            }
+            return (int)$b['campaign']['id'] <=> (int)$a['campaign']['id'];
+        });
+
+        return $stacking ? $scored : [$scored[0]];
     }
 }

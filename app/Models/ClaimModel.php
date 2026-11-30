@@ -77,4 +77,38 @@ final class ClaimModel
         ]);
         return (int)$this->pdo->lastInsertId();
     }
+
+    /**
+     * Returns distinct product categories claimed by the customer (most recent first).
+     */
+    public function getClaimedProductCategories(int $userId): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT p.category, COUNT(*) AS cnt, MAX(pc.claimed_at) AS last_claimed
+             FROM product_claims pc
+             INNER JOIN products p ON p.id = pc.product_id
+             WHERE pc.user_id = :uid AND pc.claim_status <> 'reversed'
+             GROUP BY p.category
+             ORDER BY cnt DESC, last_claimed DESC"
+        );
+        $stmt->execute([':uid' => $userId]);
+        return array_column($stmt->fetchAll(), 'category');
+    }
+
+    public function findByIdForUpdate(int $claimId): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM product_claims WHERE id = :id LIMIT 1 FOR UPDATE');
+        $stmt->execute([':id' => $claimId]);
+        $row = $stmt->fetch();
+        return $row !== false ? $row : null;
+    }
+
+    public function markReversed(int $claimId): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE product_claims SET claim_status = 'reversed' WHERE id = :id AND claim_status <> 'reversed'"
+        );
+        $stmt->execute([':id' => $claimId]);
+        return $stmt->rowCount() === 1;
+    }
 }

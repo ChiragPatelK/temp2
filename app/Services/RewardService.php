@@ -223,7 +223,7 @@ final class RewardService
             $redemptionId = $this->redemptions->create($userId, $rewardId, $code, $quantity, $totalCost, $deliveryNotes);
 
             $newBalance = $available - $totalCost;
-            $this->ledger->insertEntry(
+            $debitLedgerId = $this->ledger->insertEntry(
                 $userId,
                 'redemption_debit',
                 -$totalCost,
@@ -235,6 +235,7 @@ final class RewardService
                 0,
                 null
             );
+            $this->ledger->allocateFifoDebit($userId, $debitLedgerId, $totalCost);
 
             $this->audit->record(
                 $userId,

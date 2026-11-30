@@ -41,23 +41,42 @@
         </tr>
       </thead>
       <tbody>
-        <?php foreach ($data['fraud_events'] as $ev): ?>
-        <tr data-tr-row data-tr-status="<?= e($ev['status']) ?>">
-          <td><code><?= e($ev['type']) ?></code><div class="small text-tr-muted"><?= e($ev['created_at']) ?></div></td>
+        <?php if (empty($fraudEvents)): ?>
+        <tr>
+          <td colspan="7" class="text-center py-4 text-tr-muted">No suspicious activity events recorded yet.</td>
+        </tr>
+        <?php else: ?>
+        <?php foreach ($fraudEvents as $ev): ?>
+        <tr data-tr-row data-tr-status="<?= e($ev['review_status']) ?>">
+          <td><code><?= e($ev['event_type']) ?></code><div class="small text-tr-muted"><?= e($ev['created_at']) ?></div></td>
           <td>
             <span class="tr-badge <?= $ev['severity'] === 'high' ? 'tr-badge-danger' : ($ev['severity'] === 'medium' ? 'tr-badge-warning' : 'tr-badge-neutral') ?>">
-              <?= e(ucfirst($ev['severity'])) ?>
+              <?= e(ucfirst((string)$ev['severity'])) ?>
             </span>
           </td>
-          <td class="small"><div><?= e($ev['customer']) ?></div><code><?= e($ev['serial']) ?></code></td>
-          <td class="small text-tr-muted"><?= e($ev['summary']) ?></td>
-          <td><code><?= e($ev['ip_hash']) ?></code></td>
-          <td><?= tr_status_badge($ev['status']) ?></td>
+          <td class="small">
+            <div><?= e($ev['customer_name'] ?: 'Guest / Unknown') ?></div>
+            <code><?= e($ev['code_serial'] ?: '—') ?></code>
+          </td>
+          <td class="small text-tr-muted"><?= e($ev['details_json'] ?: '—') ?></td>
+          <td><code><?= e(substr((string)($ev['ip_hash'] ?? ''), 0, 12)) ?></code></td>
+          <td><?= tr_status_badge($ev['review_status']) ?></td>
           <td class="text-end text-nowrap">
-            <button type="button" class="btn btn-tr-primary btn-sm" data-bs-toggle="modal" data-bs-target="#fraudReviewModal">Review</button>
+            <form method="post" action="index.php?page=admin/fraud/review" class="d-inline-flex gap-1 align-items-center">
+              <?= tr_csrf_field() ?>
+              <input type="hidden" name="event_id" value="<?= e($ev['id']) ?>">
+              <select name="review_status" class="form-select form-select-sm" style="width: auto;" aria-label="Review decision">
+                <option value="under_review" <?= $ev['review_status'] === 'under_review' ? 'selected' : '' ?>>Under Review</option>
+                <option value="dismissed" <?= $ev['review_status'] === 'dismissed' ? 'selected' : '' ?>>Dismiss</option>
+                <option value="confirmed_abuse" <?= $ev['review_status'] === 'confirmed_abuse' ? 'selected' : '' ?>>Confirm Abuse</option>
+              </select>
+              <input type="text" name="resolution_notes" class="form-control form-control-sm" style="width: 140px;" required placeholder="Review notes..." value="<?= e($ev['resolution_notes'] ?? '') ?>">
+              <button type="submit" class="btn btn-tr-primary btn-sm">Save</button>
+            </form>
           </td>
         </tr>
         <?php endforeach; ?>
+        <?php endif; ?>
         <tr data-tr-empty-row class="d-none">
           <td colspan="7" class="text-center py-4 text-tr-muted">No suspicious activity events match this filter.</td>
         </tr>
@@ -65,35 +84,3 @@
     </table>
   </div>
 </section>
-
-<!-- Fraud Review Modal -->
-<div class="modal fade" id="fraudReviewModal" tabindex="-1" aria-labelledby="fraudReviewModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content" style="border-radius: 16px;">
-      <div class="modal-header">
-        <h2 class="modal-title h5 fw-bold" id="fraudReviewModalLabel">Review Flagged Activity</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <form data-tr-demo-form data-tr-demo-message="Fraud review decision validated (Phase 2 preview only)." novalidate>
-        <div class="modal-body">
-          <div class="mb-3">
-            <label for="fraud-decision" class="form-label small fw-semibold">Resolution Status</label>
-            <select id="fraud-decision" class="form-select" required>
-              <option value="under_review">Mark Under Review</option>
-              <option value="dismissed">Dismiss (False Positive)</option>
-              <option value="confirmed_abuse">Confirm Abuse &amp; Reverse / Suspend</option>
-            </select>
-          </div>
-          <div class="mb-3">
-            <label for="fraud-notes" class="form-label small fw-semibold">Resolution Notes</label>
-            <textarea id="fraud-notes" class="form-control" required placeholder="Document review findings for audit_logs..."></textarea>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-tr-outline btn-sm" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-tr-primary btn-sm">Save Review Preview</button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>

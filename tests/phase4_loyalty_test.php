@@ -681,9 +681,12 @@ PHP;
     if (isset($pdo) && $pdo instanceof PDO) {
         if (!empty($createdIds['user_ids'])) {
             $inU = implode(',', array_map('intval', $createdIds['user_ids']));
+            $pdo->exec("DELETE FROM points_ledger_allocations WHERE debit_ledger_id IN (SELECT id FROM points_ledger WHERE user_id IN ({$inU})) OR credit_ledger_id IN (SELECT id FROM points_ledger WHERE user_id IN ({$inU}))");
             $pdo->exec("DELETE FROM points_ledger WHERE user_id IN ({$inU})");
             $pdo->exec("DELETE FROM reward_redemptions WHERE user_id IN ({$inU})");
             $pdo->exec("DELETE FROM product_claims WHERE user_id IN ({$inU})");
+            $pdo->exec("DELETE FROM customer_badges WHERE user_id IN ({$inU})");
+            $pdo->exec("DELETE FROM customer_challenges WHERE user_id IN ({$inU})");
             $pdo->exec("DELETE FROM customer_memberships WHERE user_id IN ({$inU})");
             $pdo->exec("DELETE FROM fraud_events WHERE user_id IN ({$inU})");
             $pdo->exec("DELETE FROM audit_logs WHERE actor_user_id IN ({$inU})");

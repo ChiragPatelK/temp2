@@ -7,14 +7,18 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
 use App\Core\View;
+use App\Models\CampaignModel;
 use App\Models\RedemptionModel;
 use App\Models\RewardModel;
 use App\Services\ClaimService;
+use App\Services\GamificationService;
 use App\Services\LedgerService;
+use App\Services\MembershipService;
+use App\Services\RecommendationService;
 use App\Services\RewardService;
 
 /**
- * Handles live Phase 4 Customer Portal workflows:
+ * Handles live Phase 4-5 Customer Portal core & guidance workflows:
  * Dashboard summary, QR/Manual Code Claims, Points Wallet, Rewards, Preview/Redeem, and Tracking.
  */
 final class CustomerLoyaltyController
@@ -24,19 +28,34 @@ final class CustomerLoyaltyController
     private RewardService $rewardService;
     private RewardModel $rewards;
     private RedemptionModel $redemptions;
+    private ?MembershipService $membershipService;
+    private ?RecommendationService $recommendationService;
+    private ?CampaignModel $campaigns;
+    private ?GamificationService $gamification;
+    private array $loyaltyConfig;
 
     public function __construct(
         ClaimService $claimService,
         LedgerService $ledgerService,
         RewardService $rewardService,
         RewardModel $rewards,
-        RedemptionModel $redemptions
+        RedemptionModel $redemptions,
+        ?MembershipService $membershipService = null,
+        ?RecommendationService $recommendationService = null,
+        ?CampaignModel $campaigns = null,
+        ?GamificationService $gamification = null,
+        array $loyaltyConfig = []
     ) {
         $this->claimService = $claimService;
         $this->ledgerService = $ledgerService;
         $this->rewardService = $rewardService;
         $this->rewards = $rewards;
         $this->redemptions = $redemptions;
+        $this->membershipService = $membershipService;
+        $this->recommendationService = $recommendationService;
+        $this->campaigns = $campaigns;
+        $this->gamification = $gamification;
+        $this->loyaltyConfig = $loyaltyConfig;
     }
 
     private function baseViewVars(): array
@@ -44,8 +63,10 @@ final class CustomerLoyaltyController
         $user = Session::user();
         $userId = (int)($user['id'] ?? 0);
         $summary = $this->ledgerService->getSummary($userId);
-
-        $tier = $this->rewardService->getCustomerTier($userId, false);
+        $tierProgress = $this->membershipService !== null
+            ? $this->membershipService->getCustomerTierProgress($userId)
+            : null;
+        $tier = $tierProgress ?? $this->rewardService->getCustomerTier($userId, false);
         $sampleData = require TR_BASE_PATH . '/app/Views/sample_data.php';
         $sampleData['customer']['full_name'] = $user['full_name'] ?? 'Customer';
         $sampleData['customer']['email'] = $user['email'] ?? '';
@@ -54,10 +75,16 @@ final class CustomerLoyaltyController
         $sampleData['customer']['redeemed_points'] = $summary['redeemed_points'];
         $sampleData['customer']['tier']['id'] = $tier['tier_id'];
         $sampleData['customer']['tier']['name'] = $tier['tier_name'];
+        if ($tierProgress !== null) {
+            $sampleData['customer']['tier']['next_name'] = $tierProgress['next_tier_name'] ?? 'Max Tier';
+            $sampleData['customer']['tier']['points_to_next'] = $tierProgress['points_to_next'];
+            $sampleData['customer']['tier']['progress_pct'] = $tierProgress['progress_pct'];
+        }
 
         return [
             'userId' => $userId,
             'summary' => $summary,
+            'tierSortOrder' => (int)($tier['tier_sort_order'] ?? 1),
             'data' => $sampleData,
         ];
     }
@@ -68,12 +95,31 @@ final class CustomerLoyaltyController
         $history = $this->ledgerService->getHistory($base['userId'], 5);
         $rewards = $this->rewards->allActive();
 
+        $expiryDays = max(0, (int)($this->loyaltyConfig['points_expiry_days'] ?? 0));
+        $warningDays = max(1, (int)($this->loyaltyConfig['points_expiry_warning_days'] ?? 30));
+        $expiryNudge = $this->recommendationService !== null
+            ? $this->recommendationService->getExpiryNudge(
+                $base['userId'],
+                $base['summary']['available_points'],
+                $base['tierSortOrder'],
+                $expiryDays,
+                $warningDays
+            )
+            : null;
+
+        $activeCampaigns = $this->campaigns !== null ? $this->campaigns->allActiveVisible() : [];
+        $gamificationOverview = $this->gamification !== null ? $this->gamification->getCustomerOverview($base['userId']) : ['challenges' => []];
+
         View::render('customer/dashboard.php', 'customer_layout.php', [
             'pageTitle' => 'Home Dashboard',
             'activeNav' => 'home',
             'data' => $base['data'],
             'liveRewards' => $rewards,
             'recentLedger' => $history,
+            'expiryDays' => $expiryDays,
+            'expiryNudge' => $expiryNudge,
+            'activeCampaignCount' => count($activeCampaigns),
+            'liveChallenges' => $gamificationOverview['challenges'],
         ]);
     }
 
@@ -147,12 +193,21 @@ final class CustomerLoyaltyController
     {
         $base = $this->baseViewVars();
         $rewards = $this->rewards->allActive();
+        $recommendations = $this->recommendationService !== null
+            ? $this->recommendationService->getPersonalizedRecommendations(
+                $base['userId'],
+                $base['summary']['available_points'],
+                $base['tierSortOrder'],
+                3
+            )
+            : [];
 
         View::render('customer/rewards.php', 'customer_layout.php', [
             'pageTitle' => 'Rewards Catalogue',
             'activeNav' => 'rewards',
             'data' => $base['data'],
             'liveRewards' => $rewards,
+            'recommendations' => $recommendations,
         ]);
     }
 
