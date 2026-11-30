@@ -52,20 +52,22 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 
 1. Place this repository inside your XAMPP web root:
    `C:\xampp\htdocs\TrueReward`
-2. Create your local environment file from the template and fill in your DB settings, a strong `APP_IP_HASH_KEY`, and a strong one-time `ADMIN_SETUP_TOKEN` (at least 16 characters):
+2. Create your local environment file from the template and fill in your DB settings, a strong 64-character hex `APP_IP_HASH_KEY`, and a strong one-time `ADMIN_SETUP_TOKEN` (at least 16 characters):
    ```powershell
    Copy-Item .env.example .env
    ```
+   - **Local XAMPP HTTP**: Keep `APP_ENV=local` and `SESSION_COOKIE_SECURE=false`.
+   - **Production HTTPS**: Set `APP_ENV=production` and `SESSION_COOKIE_SECURE=true` (required; the application fails safely if `APP_ENV=production` is paired with `SESSION_COOKIE_SECURE=false`).
 3. Start **Apache** and **MySQL** in the XAMPP Control Panel and import the schema and catalog seed data:
    ```powershell
    C:\xampp\mysql\bin\mysql.exe -u root < database\schema.sql
    C:\xampp\mysql\bin\mysql.exe -u root < database\seed.sql
    ```
    *(See [database/README.md](database/README.md) for schema details and ledger reconciliation queries.)*
-4. **Create the First Admin Account (One-Time CLI Setup)**:
-   `scripts/setup_admin.php` is CLI-only (outside `public/`) and refuses to run if an admin account already exists:
+4. **Create the First Admin Account (One-Time Interactive CLI Setup)**:
+   `scripts/setup_admin.php` is CLI-only (outside `public/`), protects against concurrent setup runs with a database lock and transaction, uses a hidden interactive password prompt (never pass passwords as CLI arguments), and refuses to run if an admin already exists:
    ```powershell
-   C:\xampp\php\php.exe scripts\setup_admin.php --token="<YOUR_ADMIN_SETUP_TOKEN>" --name="Factory Owner" --email="admin@example.com" --password="<StrongPass123>"
+   C:\xampp\php\php.exe scripts\setup_admin.php
    ```
    After creating the initial admin:
    - Clear or remove `ADMIN_SETUP_TOKEN` in your `.env` file.

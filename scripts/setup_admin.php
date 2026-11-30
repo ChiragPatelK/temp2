@@ -5,11 +5,13 @@
  * Security Rules:
  *   - Must NOT be accessible over HTTP (lives outside public/ and checks PHP_SAPI === 'cli').
  *   - Requires a non-placeholder ADMIN_SETUP_TOKEN configured in `.env`.
- *   - Refuses to run if any admin account already exists in `users`.
+ *   - Refuses passing `--password` on the command line (uses hidden interactive prompt or `--password-stdin`).
+ *   - Protects initial admin creation with a MySQL advisory lock (GET_LOCK) + InnoDB transaction
+ *     so simultaneous executions can never create more than one initial admin.
  *   - Remove or disable ADMIN_SETUP_TOKEN in `.env` (and delete/restrict this file) after setup.
  *
- * Usage:
- *   C:\xampp\php\php.exe scripts\setup_admin.php --token="<ADMIN_SETUP_TOKEN>" --name="Factory Owner" --email="admin@example.com" --password="<strong-password>"
+ * Interactive Usage (XAMPP PowerShell / CMD):
+ *   C:\xampp\php\php.exe scripts\setup_admin.php
  */
 declare(strict_types=1);
 
@@ -24,7 +26,12 @@ if (PHP_SAPI !== 'cli') {
 
 $config = require dirname(__DIR__) . '/app/Core/bootstrap.php';
 
-$options = getopt('', ['token:', 'name:', 'email:', 'password:']);
+$options = getopt('', ['token:', 'name:', 'email:', 'password:', 'password-stdin']);
+
+if (isset($options['password'])) {
+    fwrite(STDERR, "Error: Do not pass passwords via --password command-line arguments. Run interactively for a hidden prompt.\n");
+    exit(1);
+}
 
 $envToken = (string)($config['security']['admin_setup_token'] ?? '');
 if ($envToken === '' || $envToken === 'replace-with-one-time-setup-token' || strlen($envToken) < 16) {
@@ -32,11 +39,40 @@ if ($envToken === '' || $envToken === 'replace-with-one-time-setup-token' || str
     exit(1);
 }
 
-$suppliedToken = isset($options['token']) ? (string)$options['token'] : '';
-if ($suppliedToken === '') {
-    fwrite(STDOUT, 'Enter ADMIN_SETUP_TOKEN: ');
-    $suppliedToken = trim((string)fgets(STDIN));
-}
+$readHiddenInput = static function (string $prompt): string {
+    $isTty = function_exists('stream_isatty') && stream_isatty(STDIN);
+    if (!$isTty) {
+        $line = fgets(STDIN);
+        return $line !== false ? rtrim($line, "\r\n") : '';
+    }
+
+    if (PHP_OS_FAMILY === 'Windows') {
+        $escapedPrompt = str_replace("'", "''", $prompt);
+        $psCmd = sprintf(
+            'powershell -NoProfile -Command "$s = Read-Host -Prompt \'%s\' -AsSecureString; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); [Runtime.InteropServices.Marshal]::PtrToStringAuto($b)"',
+            $escapedPrompt
+        );
+        $result = shell_exec($psCmd);
+        if (is_string($result)) {
+            return rtrim($result, "\r\n");
+        }
+    } else {
+        fwrite(STDOUT, $prompt . ': ');
+        @system('stty -echo');
+        $line = fgets(STDIN);
+        @system('stty echo');
+        fwrite(STDOUT, "\n");
+        if ($line !== false) {
+            return rtrim($line, "\r\n");
+        }
+    }
+
+    fwrite(STDOUT, $prompt . ' (hidden input unavailable; input will be visible): ');
+    $line = fgets(STDIN);
+    return $line !== false ? rtrim($line, "\r\n") : '';
+};
+
+$suppliedToken = isset($options['token']) ? (string)$options['token'] : $readHiddenInput('Enter ADMIN_SETUP_TOKEN');
 
 if (!hash_equals($envToken, $suppliedToken)) {
     fwrite(STDERR, "Error: Invalid setup token.\n");
@@ -68,10 +104,13 @@ if ($email === '') {
     $email = mb_strtolower(trim((string)fgets(STDIN)));
 }
 
-$password = isset($options['password']) ? (string)$options['password'] : '';
-if ($password === '') {
-    fwrite(STDOUT, 'Admin Password (min 8 chars, letters + numbers): ');
-    $password = trim((string)fgets(STDIN));
+$useStdinPipe = array_key_exists('password-stdin', $options) || !(function_exists('stream_isatty') && stream_isatty(STDIN));
+if ($useStdinPipe) {
+    $password = rtrim((string)fgets(STDIN), "\r\n");
+    $passwordConfirm = $password;
+} else {
+    $password = $readHiddenInput('Admin Password (min 8 chars, letters + numbers)');
+    $passwordConfirm = $readHiddenInput('Confirm Admin Password');
 }
 
 if (mb_strlen($fullName) < 2 || mb_strlen($fullName) > 120) {
@@ -82,8 +121,8 @@ if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || mb_strlen($email) > 1
     fwrite(STDERR, "Error: Invalid admin email address.\n");
     exit(1);
 }
-if ($userModel->emailExists($email)) {
-    fwrite(STDERR, "Error: A user with that email already exists.\n");
+if ($password !== $passwordConfirm) {
+    fwrite(STDERR, "Error: Password confirmation does not match.\n");
     exit(1);
 }
 if (strlen($password) < 8 || !preg_match('/[A-Za-z]/', $password) || !preg_match('/[0-9]/', $password)) {
@@ -91,11 +130,50 @@ if (strlen($password) < 8 || !preg_match('/[A-Za-z]/', $password) || !preg_match
     exit(1);
 }
 
-$hash = password_hash($password, PASSWORD_DEFAULT);
-$adminId = $userModel->createAdmin($fullName, $email, null, $hash);
+$lockName = 'truereward_initial_admin_setup';
+$lockStmt = $pdo->prepare('SELECT GET_LOCK(:lock_name, 10)');
+$lockStmt->execute([':lock_name' => $lockName]);
+$lockAcquired = (int)$lockStmt->fetchColumn() === 1;
 
-$audit = new AuditLogModel($pdo);
-$audit->record($adminId, 'system', 'admin.setup', 'users', $adminId, ['method' => 'cli_one_time_setup'], null);
+if (!$lockAcquired) {
+    fwrite(STDERR, "Error: Another initial admin setup process is currently running. Please retry.\n");
+    exit(1);
+}
+
+try {
+    $pdo->beginTransaction();
+
+    // Re-check inside transaction + advisory mutex to eliminate TOCTOU race condition
+    $checkStmt = $pdo->query("SELECT id FROM users WHERE role = 'admin' LIMIT 1 FOR UPDATE");
+    if ($checkStmt->fetch() !== false) {
+        $pdo->rollBack();
+        fwrite(STDERR, "Refused: An admin account already exists. One-time initial admin setup cannot run again.\n");
+        exit(1);
+    }
+
+    if ($userModel->emailExists($email)) {
+        $pdo->rollBack();
+        fwrite(STDERR, "Error: A user with that email already exists.\n");
+        exit(1);
+    }
+
+    $hash = password_hash($password, PASSWORD_DEFAULT);
+    $adminId = $userModel->createAdmin($fullName, $email, null, $hash);
+
+    $audit = new AuditLogModel($pdo);
+    $audit->record($adminId, 'system', 'admin.setup', 'users', $adminId, ['method' => 'cli_one_time_setup'], null);
+
+    $pdo->commit();
+} catch (\Throwable $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    fwrite(STDERR, "Error: Initial admin creation failed safely.\n");
+    exit(1);
+} finally {
+    $relStmt = $pdo->prepare('SELECT RELEASE_LOCK(:lock_name)');
+    $relStmt->execute([':lock_name' => $lockName]);
+}
 
 fwrite(STDOUT, "Success: Initial admin account created (ID: {$adminId}, Email: {$email}).\n");
 fwrite(STDOUT, "IMPORTANT: Clear ADMIN_SETUP_TOKEN in `.env` and remove or restrict `scripts/setup_admin.php` now.\n");

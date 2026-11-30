@@ -23,7 +23,18 @@ use App\Services\AuthService;
 
 $config = require dirname(__DIR__) . '/app/Core/bootstrap.php';
 
-Session::start($config['session']);
+try {
+    Request::assertValidIpHashKey((string)($config['app']['ip_hash_key'] ?? ''));
+    Session::start($config['session']);
+} catch (\RuntimeException $e) {
+    error_log('[TrueReward Config] Startup configuration check failed: ' . $e->getMessage());
+    Response::error(
+        500,
+        'Configuration Error',
+        'Application security configuration is incomplete or unsafe for this environment. Please contact the administrator.'
+    );
+    exit;
+}
 
 try {
     $pdo = Database::connect($config['db']);

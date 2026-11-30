@@ -23,12 +23,25 @@ final class Request
         string $ipAddress,
         string $ipHashKey
     ) {
+        self::assertValidIpHashKey($ipHashKey);
         $this->method = strtoupper($method);
         $this->page = $page;
         $this->get = $get;
         $this->post = $post;
         $this->ipAddress = $ipAddress;
         $this->ipHashKey = $ipHashKey;
+    }
+
+    public static function assertValidIpHashKey(string $key): void
+    {
+        $trimmed = trim($key);
+        if (
+            $trimmed === '' ||
+            strlen($trimmed) < 32 ||
+            strcasecmp($trimmed, 'replace-with-64-char-hex-ip-hash-key') === 0
+        ) {
+            throw new \RuntimeException('Configuration error: APP_IP_HASH_KEY must be configured with at least 32 random characters.');
+        }
     }
 
     public static function fromGlobals(string $ipHashKey): self
@@ -83,7 +96,6 @@ final class Request
 
     public function ipHash(): string
     {
-        $key = $this->ipHashKey !== '' ? $this->ipHashKey : 'truereward-local-fallback-ip-key';
-        return hash_hmac('sha256', $this->ipAddress, $key);
+        return hash_hmac('sha256', $this->ipAddress, $this->ipHashKey);
     }
 }

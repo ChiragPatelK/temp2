@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 use App\Core\Database;
 use App\Core\Env;
+use App\Core\Request;
+use App\Core\Session;
 use App\Models\AuditLogModel;
 use App\Models\RateLimitModel;
 use App\Models\UserModel;
@@ -87,7 +89,41 @@ ENV;
 
     $custEmail = 'phase3.customer.' . getmypid() . '@test.local';
     $adminEmail = 'phase3.admin.' . getmypid() . '@test.local';
-    $ipHash = hash_hmac('sha256', '127.0.0.1', $config['app']['ip_hash_key'] ?: 'fallback');
+    $adminEmail2 = 'phase3.admin2.' . getmypid() . '@test.local';
+    $ipHash = hash_hmac('sha256', '127.0.0.1', $config['app']['ip_hash_key']);
+
+    // 1b. Missing / placeholder / short APP_IP_HASH_KEY must fail safely
+    $ipKeyRejected = true;
+    foreach (['', 'short', 'replace-with-64-char-hex-ip-hash-key'] as $badKey) {
+        try {
+            new Request('GET', 'auth/login', [], [], '127.0.0.1', $badKey);
+            $ipKeyRejected = false;
+        } catch (\RuntimeException $e) {
+            // Expected
+        }
+        try {
+            new AuthService($users, $rateLimits, $audit, $config['security'], $badKey);
+            $ipKeyRejected = false;
+        } catch (\RuntimeException $e) {
+            // Expected
+        }
+    }
+    recordTest('Missing or invalid APP_IP_HASH_KEY fails safely without fallback', $ipKeyRejected);
+
+    // 1c. Production mode rejects SESSION_COOKIE_SECURE=false
+    $prodSessionRejected = false;
+    try {
+        Session::start([
+            'app_env' => 'production',
+            'name' => 'truereward_sid',
+            'lifetime_seconds' => 3600,
+            'cookie_secure' => false,
+            'cookie_samesite' => 'Lax',
+        ]);
+    } catch (\RuntimeException $e) {
+        $prodSessionRejected = str_contains($e->getMessage(), 'SESSION_COOKIE_SECURE=true');
+    }
+    recordTest('Production APP_ENV rejects insecure session cookies (SESSION_COOKIE_SECURE=false)', $prodSessionRejected);
 
     // Clean any leftovers
     $pdo->prepare('DELETE FROM users WHERE email IN (?, ?)')->execute([$custEmail, $adminEmail]);
@@ -137,33 +173,79 @@ ENV;
         !$regDup['ok'] && isset($regDup['errors']['email'])
     );
 
-    // 4. One-time CLI admin setup script (runs only if no admin exists)
+    // 4. One-time CLI admin setup script (password CLI flag rejected + concurrency test)
     $setupToken = (string)$config['security']['admin_setup_token'];
+    $cmdRejectCliPass = sprintf(
+        '"%s" "%s" --token="%s" --name="Bad" --email="%s" --password="ShouldFail123"',
+        PHP_BINARY,
+        $baseDir . '/scripts/setup_admin.php',
+        $setupToken,
+        $adminEmail
+    );
+    exec($cmdRejectCliPass . ' 2>&1', $outCliPass, $codeCliPass);
+    recordTest(
+        'CLI setup_admin.php rejects --password command-line argument',
+        $codeCliPass !== 0 && str_contains(implode(' ', $outCliPass), 'Do not pass passwords')
+    );
+
     $hadAdminBefore = $users->adminExists();
     if (!$hadAdminBefore) {
-        $cmd1 = sprintf(
-            '"%s" "%s" --token="%s" --name="Phase Three Admin" --email="%s" --password="AdminPass123"',
-            PHP_BINARY,
-            $baseDir . '/scripts/setup_admin.php',
-            $setupToken,
-            $adminEmail
-        );
-        exec($cmd1 . ' 2>&1', $out1, $code1);
-        $adminRow = $users->findByEmail($adminEmail);
+        // Launch two concurrent setup_admin.php processes simultaneously via stdin pipe
+        $runSetupAsync = static function (string $email) use ($baseDir, $setupToken): array {
+            $cmd = sprintf(
+                '"%s" "%s" --token="%s" --name="Phase Three Admin" --email="%s" --password-stdin',
+                PHP_BINARY,
+                $baseDir . '/scripts/setup_admin.php',
+                $setupToken,
+                $email
+            );
+            $spec = [
+                0 => ['pipe', 'r'],
+                1 => ['pipe', 'w'],
+                2 => ['pipe', 'w'],
+            ];
+            $proc = proc_open($cmd, $spec, $pipes);
+            fwrite($pipes[0], "AdminPass123\n");
+            fclose($pipes[0]);
+            return ['proc' => $proc, 'pipes' => $pipes];
+        };
+
+        $p1 = $runSetupAsync($adminEmail);
+        $p2 = $runSetupAsync($adminEmail2);
+
+        $outA = stream_get_contents($p1['pipes'][1]) . stream_get_contents($p1['pipes'][2]);
+        fclose($p1['pipes'][1]);
+        fclose($p1['pipes'][2]);
+        $codeA = proc_close($p1['proc']);
+
+        $outB = stream_get_contents($p2['pipes'][1]) . stream_get_contents($p2['pipes'][2]);
+        fclose($p2['pipes'][1]);
+        fclose($p2['pipes'][2]);
+        $codeB = proc_close($p2['proc']);
+
+        $adminCount = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
+        $createdRow = $users->findByEmail($adminEmail) ?? $users->findByEmail($adminEmail2);
+        if ($createdRow !== null) {
+            $adminEmail = $createdRow['email'];
+        }
+        $oneSucceededOneRefused = (($codeA === 0 && $codeB !== 0) || ($codeB === 0 && $codeA !== 0));
         recordTest(
-            'CLI setup_admin.php creates initial admin account',
-            $code1 === 0 && $adminRow !== null && $adminRow['role'] === 'admin' && password_verify('AdminPass123', $adminRow['password_hash']),
-            implode(' ', $out1)
+            'Concurrent CLI setup_admin.php allows exactly one initial admin',
+            $oneSucceededOneRefused && $adminCount === 1 && $createdRow !== null && password_verify('AdminPass123', $createdRow['password_hash']),
+            "codes=({$codeA},{$codeB}), adminCount={$adminCount}"
         );
 
-        exec($cmd1 . ' 2>&1', $out2, $code2);
+        // Sequential third run must also refuse
+        $p3 = $runSetupAsync($adminEmail2);
+        $outC = stream_get_contents($p3['pipes'][1]) . stream_get_contents($p3['pipes'][2]);
+        fclose($p3['pipes'][1]);
+        fclose($p3['pipes'][2]);
+        $codeC = proc_close($p3['proc']);
         recordTest(
-            'CLI setup_admin.php refuses second initial admin creation',
-            $code2 !== 0 && str_contains(implode(' ', $out2), 'Refused'),
-            implode(' ', $out2)
+            'CLI setup_admin.php refuses subsequent run after initial admin exists',
+            $codeC !== 0 && str_contains($outC, 'Refused')
         );
     } else {
-        // Create temporary test admin directly if an admin already existed in local DB
         $users->createAdmin('Phase Three Admin', $adminEmail, null, password_hash('AdminPass123', PASSWORD_DEFAULT));
         recordTest('CLI setup_admin.php single-admin safeguard (existing admin present)', true, 'Skipped creation; testing refusal');
         $cmdDup = sprintf('"%s" "%s" --token="%s"', PHP_BINARY, $baseDir . '/scripts/setup_admin.php', $setupToken);
@@ -367,9 +449,9 @@ ENV;
         @unlink($cookieJar);
     }
     if (isset($pdo) && $pdo instanceof PDO) {
-        if (isset($custEmail, $adminEmail)) {
-            $pdo->prepare('DELETE FROM audit_logs WHERE actor_user_id IN (SELECT id FROM users WHERE email IN (?, ?))')->execute([$custEmail, $adminEmail]);
-            $pdo->prepare('DELETE FROM users WHERE email IN (?, ?)')->execute([$custEmail, $adminEmail]);
+        if (isset($custEmail, $adminEmail, $adminEmail2)) {
+            $pdo->prepare('DELETE FROM audit_logs WHERE actor_user_id IN (SELECT id FROM users WHERE email IN (?, ?, ?))')->execute([$custEmail, $adminEmail, $adminEmail2]);
+            $pdo->prepare('DELETE FROM users WHERE email IN (?, ?, ?)')->execute([$custEmail, $adminEmail, $adminEmail2]);
         }
         $pdo->exec("DELETE FROM rate_limit_buckets WHERE scope_key LIKE 'login:%'");
         $pdo->exec("DELETE FROM audit_logs WHERE action IN ('auth.login_failed','auth.login_throttled') AND actor_user_id IS NULL");

@@ -155,6 +155,22 @@ For every phase or significant task, append an entry using the structure below:
   1. `AuthController::logout()` initially had an inline `require ... ? ... : ...` ternary precedence risk; replaced with explicit `$sessionConfig` dependency injection.
   2. Initial `tests/phase3_auth_test.php` called `Env::resetForTests()` before autoloading `Env.php`; fixed by requiring `Env.php` first.
   3. Initial HTTP test run caught `AuthMiddleware` using `urlencode('admin/login')` which produced `admin%2Flogin` in redirect `Location` headers (`3` test failures on initial run); updated to preserve clean `/` path separators (`index.php?page=admin/login`) and re-ran to `15 / 15` passing.
+- **Human Review & Corrections Applied**: *(Superseded by Phase 3 Security Hardening below)*
+
+### Phase 3 Review — Security Hardening Corrections
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Removed hardcoded `APP_IP_HASH_KEY` fallback, made `scripts/setup_admin.php` concurrency-safe with `GET_LOCK` + InnoDB transaction, replaced `--password` CLI flag recommendation with a hidden interactive prompt (`Read-Host -AsSecureString` / `stty -echo`) + `--password-stdin`, and enforced `SESSION_COOKIE_SECURE=true` when `APP_ENV=production`.
+- **AI Output Summary**:
+  - Updated `Request.php`, `AuthService.php`, and `public/index.php` to require a configured, non-placeholder `APP_IP_HASH_KEY` (`>= 32` chars) and fail safely (`HTTP 500 Configuration Error`) without logging any secret.
+  - Updated `scripts/setup_admin.php` with `GET_LOCK('truereward_initial_admin_setup', 10)` + `SELECT ... FOR UPDATE` transaction, `--password` rejection, hidden interactive password prompt, and `--password-stdin`.
+  - Updated `config/app.php`, `Session.php`, `.env.example`, and `README.md` to enforce `SESSION_COOKIE_SECURE=true` in production while keeping local XAMPP HTTP working (`APP_ENV=local`).
+- **Verification Performed**:
+  - `php -l` syntax check across all 7 modified PHP files (`0` errors).
+  - Executed updated `tests/phase3_auth_test.php` against XAMPP MariaDB `10.4.32` and live HTTP server (`127.0.0.1:8089`): `18 / 18` passed, `0` failed (including missing/placeholder `APP_IP_HASH_KEY` rejection, `APP_ENV=production` + `SESSION_COOKIE_SECURE=false` rejection, `--password` CLI flag rejection, and simultaneous two-process `setup_admin.php` concurrency test `codes=(0,1), adminCount=1`).
+- **Mistakes / Gaps Found**:
+  - Prior Phase 3 draft included a hardcoded IP-hash fallback string (`truereward-local-fallback-ip-key`), lacked a mutex around `setup_admin.php`, and showed `--password="..."` in CLI usage examples.
+  - Interactive TTY hidden password prompt (`Read-Host -AsSecureString`) was statically reviewed; automated tests exercised `--password-stdin` pipe mode and `--password` rejection.
 - **Human Review & Corrections Applied**: *(Awaiting Phase 3 review and approval before Phase 4)*
 
 ## Phase 4 — Core Loyalty Functionality *(Pending)*

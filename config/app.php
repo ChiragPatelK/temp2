@@ -20,6 +20,7 @@ return [
         'charset' => Env::get('DB_CHARSET', 'utf8mb4'),
     ],
     'session' => [
+        'app_env' => Env::get('APP_ENV', 'local'),
         'name' => Env::get('SESSION_NAME', 'truereward_sid'),
         'lifetime_seconds' => Env::getInt('SESSION_LIFETIME_SECONDS', 3600),
         'cookie_secure' => Env::getBool('SESSION_COOKIE_SECURE', false),

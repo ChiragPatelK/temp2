@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\Request;
 use App\Core\Session;
 use App\Models\AuditLogModel;
 use App\Models\RateLimitModel;
@@ -31,7 +32,8 @@ final class AuthService
         $this->rateLimits = $rateLimits;
         $this->audit = $audit;
         $this->securityConfig = $securityConfig;
-        $this->ipHashKey = $ipHashKey !== '' ? $ipHashKey : 'truereward-local-fallback-ip-key';
+        Request::assertValidIpHashKey($ipHashKey);
+        $this->ipHashKey = $ipHashKey;
         // Pre-computed bcrypt hash so non-existent email checks still run password_verify
         $this->dummyHash = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
     }

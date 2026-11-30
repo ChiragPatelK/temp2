@@ -19,11 +19,17 @@ final class Session
         }
 
         self::$lifetimeSeconds = max(300, (int)($sessionConfig['lifetime_seconds'] ?? 3600));
+        $appEnv = strtolower(trim((string)($sessionConfig['app_env'] ?? 'local')));
         $name = (string)($sessionConfig['name'] ?? 'truereward_sid');
         $secure = (bool)($sessionConfig['cookie_secure'] ?? false);
         $sameSite = (string)($sessionConfig['cookie_samesite'] ?? 'Lax');
         if (!in_array($sameSite, ['Lax', 'Strict', 'None'], true)) {
             $sameSite = 'Lax';
+        }
+
+        if ($appEnv === 'production' && !$secure) {
+            error_log('[TrueReward Security] Misconfiguration: SESSION_COOKIE_SECURE must be true when APP_ENV=production.');
+            throw new \RuntimeException('Configuration error: Secure HTTPS session cookies (SESSION_COOKIE_SECURE=true) are required in production.');
         }
 
         if (PHP_SAPI !== 'cli' && !headers_sent()) {
