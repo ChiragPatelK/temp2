@@ -7,28 +7,25 @@
     <p class="small text-tr-muted mb-0">Sign in to validate product codes, track your points, and claim rewards.</p>
   </div>
 
-  <form data-tr-demo-form data-tr-demo-message="Sample login form validated. Session authentication will be implemented in Phase 3." novalidate>
+  <form method="post" action="index.php?page=auth/login" data-tr-validate-form novalidate>
+    <?= tr_csrf_field() ?>
+
     <div class="mb-3">
       <label for="login-email" class="form-label fw-semibold small">Email Address</label>
-      <input type="email" class="form-control" id="login-email" required value="amina.patel@example.com" placeholder="you@example.com">
+      <input type="email" name="email" class="form-control" id="login-email" required value="<?= e(tr_old('email')) ?>" placeholder="you@example.com">
       <div class="invalid-feedback">Please enter a valid email address.</div>
     </div>
 
     <div class="mb-3">
       <label for="login-password" class="form-label fw-semibold small">Password</label>
       <div class="input-group">
-        <input type="password" class="form-control" id="login-password" required minlength="6" placeholder="Enter your password">
+        <input type="password" name="password" class="form-control" id="login-password" required placeholder="Enter your password">
         <button class="btn btn-tr-outline" type="button" data-tr-toggle-password="#login-password" aria-pressed="false">Show</button>
+        <div class="invalid-feedback">Please enter your password.</div>
       </div>
-      <div class="invalid-feedback">Please enter your password.</div>
     </div>
 
     <button type="submit" class="btn btn-tr-primary w-100 mb-3">Sign In</button>
-
-    <a href="<?= e(tr_url('customer/dashboard')) ?>" class="btn btn-tr-outline w-100 mb-3">
-      <?= tr_icon('arrow-right', 'tr-icon') ?>
-      <span>Continue to Customer Dashboard Preview</span>
-    </a>
   </form>
 
   <div class="d-flex justify-content-between align-items-center border-top pt-3 small">

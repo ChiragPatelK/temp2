@@ -27,8 +27,11 @@ $adminNav = [
   <a class="tr-skip-link" href="#main-content">Skip to main content</a>
 
   <div class="tr-demo-banner d-flex justify-content-between align-items-center px-3">
-    <span>Phase 2 Admin UI Preview (Sample Data Only — Not Connected to Database)</span>
-    <a href="<?= e(tr_url('customer/dashboard')) ?>">Switch to Customer Portal</a>
+    <span>Authenticated Admin Session &middot; Operational tables &amp; charts use Phase 2 sample data until Phases 4&ndash;6</span>
+    <form method="post" action="index.php?page=auth/logout" class="m-0">
+      <?= tr_csrf_field() ?>
+      <button type="submit" class="btn btn-link btn-sm p-0 text-warning fw-semibold text-decoration-none" style="min-height: 24px; font-size: 0.78rem;">Sign Out</button>
+    </form>
   </div>
 
   <div class="tr-admin-wrapper">
@@ -56,12 +59,15 @@ $adminNav = [
       </nav>
 
       <div class="border-top pt-3 mt-3 px-2">
-        <div class="small fw-semibold">Factory Owner</div>
-        <div class="small text-tr-muted mb-2">admin@truereward.local</div>
-        <a href="<?= e(tr_url('admin/login')) ?>" class="btn btn-tr-outline btn-sm w-100">
-          <?= tr_icon('lock', 'tr-icon') ?>
-          <span>Admin Sign-In Screen</span>
-        </a>
+        <div class="small fw-semibold"><?= e($authUser['full_name'] ?? 'Factory Owner') ?></div>
+        <div class="small text-tr-muted mb-2"><?= e($authUser['email'] ?? 'admin@truereward.local') ?></div>
+        <form method="post" action="index.php?page=auth/logout" class="m-0">
+          <?= tr_csrf_field() ?>
+          <button type="submit" class="btn btn-tr-outline btn-sm w-100">
+            <?= tr_icon('lock', 'tr-icon') ?>
+            <span>Sign Out</span>
+          </button>
+        </form>
       </div>
     </aside>
 
@@ -113,6 +119,7 @@ $adminNav = [
 
       <main id="main-content" class="tr-admin-content" tabindex="-1">
         <div id="tr-toast-region" aria-live="polite"></div>
+        <?php require TR_BASE_PATH . '/app/Views/components/flash_alerts.php'; ?>
         <?= $content ?? '' ?>
       </main>
     </div>

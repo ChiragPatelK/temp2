@@ -1,80 +1,123 @@
 <?php
 /**
- * TrueReward Phase 2 Front-Controller Demo Router.
- * Renders frontend views with static sample data only (no DB or auth logic yet).
+ * TrueReward Central Front Controller (Phase 3: Backend Foundation & Authentication).
  */
 declare(strict_types=1);
 
-define('TR_BASE_PATH', dirname(__DIR__));
+use App\Controllers\Admin\AdminPortalController;
+use App\Controllers\AuthController;
+use App\Controllers\Customer\CustomerPortalController;
+use App\Core\Database;
+use App\Core\Request;
+use App\Core\Response;
+use App\Core\Router;
+use App\Core\Session;
+use App\Middleware\AuthMiddleware;
+use App\Middleware\CsrfMiddleware;
+use App\Middleware\GuestMiddleware;
+use App\Middleware\RoleMiddleware;
+use App\Models\AuditLogModel;
+use App\Models\RateLimitModel;
+use App\Models\UserModel;
+use App\Services\AuthService;
 
-require_once TR_BASE_PATH . '/app/Views/components/icons.php';
-require_once TR_BASE_PATH . '/app/Views/components/ui.php';
+$config = require dirname(__DIR__) . '/app/Core/bootstrap.php';
 
-$data = require TR_BASE_PATH . '/app/Views/sample_data.php';
+Session::start($config['session']);
 
-$page = $_GET['page'] ?? '';
-if ($page === '') {
-    $uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-    $scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
-    if ($scriptDir !== '' && strpos($uriPath, $scriptDir) === 0) {
-        $uriPath = substr($uriPath, strlen($scriptDir));
+try {
+    $pdo = Database::connect($config['db']);
+} catch (\Throwable $e) {
+    Response::error(503, 'Service Unavailable', 'Database service is temporarily unavailable. Please try again shortly.');
+    exit;
+}
+
+$users = new UserModel($pdo);
+$rateLimits = new RateLimitModel($pdo);
+$audit = new AuditLogModel($pdo);
+
+$authService = new AuthService(
+    $users,
+    $rateLimits,
+    $audit,
+    $config['security'],
+    $config['app']['ip_hash_key']
+);
+
+$authController = new AuthController($authService, $config['session']);
+$customerPortal = new CustomerPortalController();
+$adminPortal = new AdminPortalController();
+
+$router = new Router();
+
+// Default landing redirect based on authenticated role
+$request = Request::fromGlobals($config['app']['ip_hash_key']);
+if ($request->method() === 'GET' && ($request->query('page') === null || $request->query('page') === '') && $request->page() === 'auth/login') {
+    if (Session::role() === 'admin') {
+        Response::redirect('index.php?page=admin/dashboard');
+        exit;
     }
-    $page = trim($uriPath, '/');
+    if (Session::role() === 'customer') {
+        Response::redirect('index.php?page=customer/dashboard');
+        exit;
+    }
 }
-if ($page === '' || $page === 'index.php') {
-    $page = 'customer/dashboard';
-}
 
-$routes = [
-    // Auth
-    'auth/register'               => ['view' => 'auth/register.php',               'layout' => 'auth',     'title' => 'Create Account'],
-    'auth/login'                  => ['view' => 'auth/login.php',                  'layout' => 'auth',     'title' => 'Customer Sign In'],
-    'admin/login'                 => ['view' => 'admin/login.php',                 'layout' => 'auth',     'title' => 'Admin Portal Sign In'],
+// Guest / Authentication Routes
+$router->get('auth/register', [$authController, 'showRegister'], [GuestMiddleware::handle('customer')]);
+$router->post('auth/register', [$authController, 'register'], [CsrfMiddleware::verify(), GuestMiddleware::handle('customer')]);
 
-    // Customer Portal (15 screens total including register + login)
-    'customer/dashboard'          => ['view' => 'customer/dashboard.php',          'layout' => 'customer', 'nav' => 'home',    'title' => 'Home Dashboard'],
-    'customer/scan'               => ['view' => 'customer/scan.php',               'layout' => 'customer', 'nav' => 'scan',    'title' => 'Scan Product QR', 'qr' => true],
-    'customer/claim-manual'       => ['view' => 'customer/claim_manual.php',       'layout' => 'customer', 'nav' => 'scan',    'title' => 'Enter Product Code'],
-    'customer/claim-result'       => ['view' => 'customer/claim_result.php',       'layout' => 'customer', 'nav' => 'scan',    'title' => 'Code Verification Result'],
-    'customer/wallet'             => ['view' => 'customer/wallet.php',             'layout' => 'customer', 'nav' => 'profile', 'title' => 'Points Wallet'],
-    'customer/rewards'            => ['view' => 'customer/rewards.php',            'layout' => 'customer', 'nav' => 'rewards', 'title' => 'Rewards Catalogue'],
-    'customer/reward-redeem'      => ['view' => 'customer/reward_redeem.php',      'layout' => 'customer', 'nav' => 'rewards', 'title' => 'Confirm Redemption'],
-    'customer/redemptions'        => ['view' => 'customer/redemptions.php',        'layout' => 'customer', 'nav' => 'rewards', 'title' => 'Redemption Tracking'],
-    'customer/campaigns'          => ['view' => 'customer/campaigns.php',          'layout' => 'customer', 'nav' => 'home',    'title' => 'Bonus Campaigns'],
-    'customer/tiers'              => ['view' => 'customer/tiers.php',              'layout' => 'customer', 'nav' => 'profile', 'title' => 'Membership Levels'],
-    'customer/badges-challenges'  => ['view' => 'customer/badges_challenges.php',  'layout' => 'customer', 'nav' => 'profile', 'title' => 'Badges & Challenges'],
-    'customer/feedback'           => ['view' => 'customer/feedback.php',           'layout' => 'customer', 'nav' => 'profile', 'title' => 'Product Feedback'],
-    'customer/profile'            => ['view' => 'customer/profile.php',            'layout' => 'customer', 'nav' => 'profile', 'title' => 'Profile & Settings'],
+$router->get('auth/login', [$authController, 'showCustomerLogin'], [GuestMiddleware::handle('customer')]);
+$router->post('auth/login', [$authController, 'loginCustomer'], [CsrfMiddleware::verify(), GuestMiddleware::handle('customer')]);
 
-    // Admin Portal (13 screens total including admin/login)
-    'admin/dashboard'             => ['view' => 'admin/dashboard.php',             'layout' => 'admin',    'nav' => 'dashboard', 'title' => 'Admin Dashboard', 'subtitle' => 'Loyalty operations, batch code velocity & suspicious activity overview', 'charts' => true],
-    'admin/products'              => ['view' => 'admin/products.php',              'layout' => 'admin',    'nav' => 'products',  'title' => 'Products Management', 'subtitle' => 'Configure factory-manufactured SKUs and base claim points'],
-    'admin/batches'               => ['view' => 'admin/batches.php',               'layout' => 'admin',    'nav' => 'products',  'title' => 'Product Batches Management', 'subtitle' => 'Track factory production runs, expiry dates, and recalls'],
-    'admin/codes'                 => ['view' => 'admin/codes.php',                 'layout' => 'admin',    'nav' => 'codes',     'title' => 'Product-Code Generation & Management', 'subtitle' => 'HMAC-SHA-256 lookup + AES-256-GCM recoverable packaging codes'],
-    'admin/codes-export'          => ['view' => 'admin/codes_export.php',          'layout' => 'admin',    'nav' => 'codes',     'title' => 'CSV Export & Print QR Sheet', 'subtitle' => 'Audited factory printing and label export interface'],
-    'admin/rewards'               => ['view' => 'admin/rewards.php',               'layout' => 'admin',    'nav' => 'rewards',   'title' => 'Rewards Management', 'subtitle' => 'Manage reward inventory, points costs, and tier eligibility'],
-    'admin/redemptions'           => ['view' => 'admin/redemptions.php',           'layout' => 'admin',    'nav' => 'rewards',   'title' => 'Reward Redemption Management', 'subtitle' => 'Review pending requests, fulfill approved rewards, or issue refunds'],
-    'admin/campaigns'             => ['view' => 'admin/campaigns.php',             'layout' => 'admin',    'nav' => 'campaigns', 'title' => 'Campaign Management', 'subtitle' => 'Configure smart bonus windows and targeted SKUs'],
-    'admin/customers'             => ['view' => 'admin/customers.php',             'layout' => 'admin',    'nav' => 'customers', 'title' => 'Customer Management', 'subtitle' => 'Inspect customer balances, tiers, and account statuses'],
-    'admin/fraud'                 => ['view' => 'admin/fraud.php',                 'layout' => 'admin',    'nav' => 'fraud',     'title' => 'Fraud Monitoring & Review Queue', 'subtitle' => 'Review flagged anomalies without automated bans'],
-    'admin/feedback'              => ['view' => 'admin/feedback.php',              'layout' => 'admin',    'nav' => 'feedback',  'title' => 'Feedback & Reviews Management', 'subtitle' => 'Moderate verified-claim customer product reviews'],
-    'admin/audit-log'             => ['view' => 'admin/audit_log.php',             'layout' => 'admin',    'nav' => 'audit',     'title' => 'Audit Log', 'subtitle' => 'Immutable security, export, reprint, and administrative trail'],
+$router->get('admin/login', [$authController, 'showAdminLogin'], [GuestMiddleware::handle('admin')]);
+$router->post('admin/login', [$authController, 'loginAdmin'], [CsrfMiddleware::verify(), GuestMiddleware::handle('admin')]);
+
+$router->post('auth/logout', [$authController, 'logout'], [CsrfMiddleware::verify()]);
+
+// Protected Customer Portal Routes (Role: customer)
+$customerGuards = [AuthMiddleware::handle('auth/login'), RoleMiddleware::requireRole('customer', $audit)];
+$customerPages = [
+    'customer/dashboard'         => ['view' => 'customer/dashboard.php',         'nav' => 'home',    'title' => 'Home Dashboard'],
+    'customer/scan'              => ['view' => 'customer/scan.php',              'nav' => 'scan',    'title' => 'Scan Product QR', 'qr' => true],
+    'customer/claim-manual'      => ['view' => 'customer/claim_manual.php',      'nav' => 'scan',    'title' => 'Enter Product Code'],
+    'customer/claim-result'      => ['view' => 'customer/claim_result.php',      'nav' => 'scan',    'title' => 'Code Verification Result'],
+    'customer/wallet'            => ['view' => 'customer/wallet.php',            'nav' => 'profile', 'title' => 'Points Wallet'],
+    'customer/rewards'           => ['view' => 'customer/rewards.php',           'nav' => 'rewards', 'title' => 'Rewards Catalogue'],
+    'customer/reward-redeem'     => ['view' => 'customer/reward_redeem.php',     'nav' => 'rewards', 'title' => 'Confirm Redemption'],
+    'customer/redemptions'       => ['view' => 'customer/redemptions.php',       'nav' => 'rewards', 'title' => 'Redemption Tracking'],
+    'customer/campaigns'         => ['view' => 'customer/campaigns.php',         'nav' => 'home',    'title' => 'Bonus Campaigns'],
+    'customer/tiers'             => ['view' => 'customer/tiers.php',             'nav' => 'profile', 'title' => 'Membership Levels'],
+    'customer/badges-challenges' => ['view' => 'customer/badges_challenges.php', 'nav' => 'profile', 'title' => 'Badges & Challenges'],
+    'customer/feedback'          => ['view' => 'customer/feedback.php',          'nav' => 'profile', 'title' => 'Product Feedback'],
+    'customer/profile'           => ['view' => 'customer/profile.php',           'nav' => 'profile', 'title' => 'Profile & Settings'],
 ];
-
-if (!isset($routes[$page])) {
-    http_response_code(404);
-    $page = 'customer/dashboard';
+foreach ($customerPages as $pageKey => $meta) {
+    $router->get($pageKey, static function (Request $req) use ($customerPortal, $meta): void {
+        $customerPortal->show($req, $meta['view'], $meta);
+    }, $customerGuards);
 }
 
-$route = $routes[$page];
-$pageTitle = $route['title'];
-$pageSubtitle = $route['subtitle'] ?? '';
-$activeNav = $route['nav'] ?? '';
-$loadQrScanner = !empty($route['qr']);
-$loadCharts = !empty($route['charts']);
+// Protected Admin Portal Routes (Role: admin)
+$adminGuards = [AuthMiddleware::handle('admin/login'), RoleMiddleware::requireRole('admin', $audit)];
+$adminPages = [
+    'admin/dashboard'    => ['view' => 'admin/dashboard.php',    'nav' => 'dashboard', 'title' => 'Admin Dashboard', 'subtitle' => 'Loyalty operations, batch code velocity & suspicious activity overview', 'charts' => true],
+    'admin/products'     => ['view' => 'admin/products.php',     'nav' => 'products',  'title' => 'Products Management', 'subtitle' => 'Configure factory-manufactured SKUs and base claim points'],
+    'admin/batches'      => ['view' => 'admin/batches.php',      'nav' => 'products',  'title' => 'Product Batches Management', 'subtitle' => 'Track factory production runs, expiry dates, and recalls'],
+    'admin/codes'        => ['view' => 'admin/codes.php',        'nav' => 'codes',     'title' => 'Product-Code Generation & Management', 'subtitle' => 'HMAC-SHA-256 lookup + AES-256-GCM recoverable packaging codes'],
+    'admin/codes-export' => ['view' => 'admin/codes_export.php', 'nav' => 'codes',     'title' => 'CSV Export & Print QR Sheet', 'subtitle' => 'Audited factory printing and label export interface'],
+    'admin/rewards'      => ['view' => 'admin/rewards.php',      'nav' => 'rewards',   'title' => 'Rewards Management', 'subtitle' => 'Manage reward inventory, points costs, and tier eligibility'],
+    'admin/redemptions'  => ['view' => 'admin/redemptions.php',  'nav' => 'rewards',   'title' => 'Reward Redemption Management', 'subtitle' => 'Review pending requests, fulfill approved rewards, or issue refunds'],
+    'admin/campaigns'    => ['view' => 'admin/campaigns.php',    'nav' => 'campaigns', 'title' => 'Campaign Management', 'subtitle' => 'Configure smart bonus windows and targeted SKUs'],
+    'admin/customers'    => ['view' => 'admin/customers.php',    'nav' => 'customers', 'title' => 'Customer Management', 'subtitle' => 'Inspect customer balances, tiers, and account statuses'],
+    'admin/fraud'        => ['view' => 'admin/fraud.php',        'nav' => 'fraud',     'title' => 'Fraud Monitoring & Review Queue', 'subtitle' => 'Review flagged anomalies without automated bans'],
+    'admin/feedback'     => ['view' => 'admin/feedback.php',     'nav' => 'feedback',  'title' => 'Feedback & Reviews Management', 'subtitle' => 'Moderate verified-claim customer product reviews'],
+    'admin/audit-log'    => ['view' => 'admin/audit_log.php',    'nav' => 'audit',     'title' => 'Audit Log', 'subtitle' => 'Immutable security, export, reprint, and administrative trail'],
+];
+foreach ($adminPages as $pageKey => $meta) {
+    $router->get($pageKey, static function (Request $req) use ($adminPortal, $meta): void {
+        $adminPortal->show($req, $meta['view'], $meta);
+    }, $adminGuards);
+}
 
-ob_start();
-require TR_BASE_PATH . '/app/Views/' . $route['view'];
-$content = ob_get_clean();
-
-require TR_BASE_PATH . '/app/Views/layouts/' . $route['layout'] . '_layout.php';
+$router->dispatch($request);

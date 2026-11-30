@@ -63,14 +63,17 @@ flowchart TD
 2. **Configuration (`config/`)**:
    - Loads `.env` values via a minimal `Env` loader and exposes typed configuration arrays for database, cryptography keys, session security, rate-limit thresholds, and loyalty rules.
 3. **Core Infrastructure (`app/Core/`)**:
+   - `bootstrap.php` / `Env`: Autoloader (`App\`), `.env` loader, and `config/app.php` initialization.
    - `Database`: Singleton/shared PDO connection factory (`ERRMODE_EXCEPTION`, `EMULATE_PREPARES = false`, `utf8mb4`).
-   - `Router`: Maps clean routes (e.g., `POST /customer/claims`, `POST /admin/batches/{id}/codes/reprint`) to controller methods and attaches route middleware.
-   - `Request` / `Response` / `View`: Encapsulates input sanitization helpers, redirects, JSON responses, and layout rendering with output escaping (`htmlspecialchars(..., ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`).
+   - `Session`: Centralized session lifecycle (`use_strict_mode`, `HttpOnly`, `SameSite`, idle timeout, `session_regenerate_id`, flash/old input, CSRF token management).
+   - `Router`: Maps `GET` and `POST` page routes to controller methods and attaches route middleware.
+   - `Request` / `Response` / `View`: Encapsulates input access, HMAC-hashed IP metadata, redirects, safe HTTP error pages, and layout rendering with output escaping (`htmlspecialchars(..., ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`).
 4. **Middleware & Authorization (`app/Middleware/`)**:
-   - `AuthMiddleware`: Verifies active authenticated session; redirects unauthenticated requests to login.
-   - `RoleMiddleware`: Strictly enforces `customer` vs `admin` role boundaries on every protected route (server-side, never UI-only).
+   - `AuthMiddleware`: Verifies active authenticated session; redirects unauthenticated requests to customer or admin login.
+   - `GuestMiddleware`: Redirects authenticated customers/admins away from their portal's login/register screens.
+   - `RoleMiddleware`: Strictly enforces `customer` vs `admin` role boundaries on every protected route (server-side, never UI-only) and logs unauthorized route attempts.
    - `CsrfMiddleware`: Validates per-session cryptographic CSRF tokens on all state-changing `POST` requests.
-   - `RateLimitMiddleware`: Checks `rate_limit_buckets` before sensitive operations (login, code claims).
+   - `RateLimitMiddleware` / `RateLimitModel`: Enforces `rate_limit_buckets` throttling before sensitive operations (login in Phase 3, code claims in Phase 4+).
 5. **Controllers (`app/Controllers/`)**:
    - Thin request coordinators separated into `Customer/`, `Admin/`, and `AuthController`.
    - Validate request format and required fields server-side, invoke the appropriate **Service**, flash status messages, and render a **View** or redirect (PRG pattern).

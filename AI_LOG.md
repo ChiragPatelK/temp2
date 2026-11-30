@@ -137,11 +137,25 @@ For every phase or significant task, append an entry using the structure below:
 - **AI Output Summary**: Updated `README.md` stage banner, setup/preview separation, seven-phase plan, and commit history/milestones; updated `AI_LOG.md` phase status labels without altering historical logs.
 - **Verification Performed**: Static review of `README.md`, `AI_LOG.md`, and `git log --oneline --reverse` to verify exact commit hashes and phase consistency.
 - **Mistakes / Gaps Found (Prior Draft)**: `README.md` still listed Phase 1 as the current stage with an older phase breakdown and milestone list; `AI_LOG.md` still had a stale "Awaiting Phase 1 approval" note and older Phases 3–7 headings.
-- **Human Review & Corrections Applied**: *(Awaiting final Phase 2 approval before Phase 3)*
+- **Human Review & Corrections Applied**: *(Phase 2 approved; proceeded to Phase 3)*
 
-## Phase 3 — Backend Foundation and Authentication *(Pending)*
+## Phase 3 — Backend Foundation and Authentication
 
-- *To be recorded when Phase 3 begins.*
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Implemented Phase 3 backend foundation (`Env`, `config/app.php`, `bootstrap.php`, `Database`, `Session`, `Request`, `Response`, `View`, `Router`), security middleware (`AuthMiddleware`, `GuestMiddleware`, `RoleMiddleware`, `CsrfMiddleware`), models (`UserModel`, `RateLimitModel`, `AuditLogModel`), `AuthService`, controllers (`AuthController`, `CustomerPortalController`, `AdminPortalController`), CLI-only `scripts/setup_admin.php`, and integrated the existing Phase 2 auth/portal views without modifying Phase 4+ loyalty logic or the DB schema.
+- **AI Output Summary**:
+  - Built modular PHP 8.2 MVC foundation using PDO prepared statements (`ATTR_EMULATE_PREPARES => false`).
+  - Wired customer registration (server-side validation, duplicate email rejection, `password_hash`, hardcoded `customer` role), customer/admin login (uniform error messages, `session_regenerate_id(true)`, `rate_limit_buckets` + `users.failed_login_attempts`/`locked_until` throttling), CSRF-protected `POST` logout, and `403` role isolation.
+  - Built CLI-only `scripts/setup_admin.php` requiring `.env` `ADMIN_SETUP_TOKEN` and refusing execution when any admin exists.
+  - Authored `tests/phase3_auth_test.php` and ran full verification against local XAMPP MariaDB (`truereward`) and PHP HTTP server.
+- **Verification Performed**:
+  - `php -l` syntax check across all PHP files (`0` failures).
+  - Executed `tests/phase3_auth_test.php` against XAMPP MariaDB `10.4.32` and live HTTP server (`127.0.0.1:8089`): `15 / 15` assertions passed (PDO connection, registration validation & role forcing, duplicate email rejection, CLI admin setup & second-run refusal, unauthenticated redirects, CSRF `403` rejection, uniform invalid-login errors, customer login + session ID regeneration, guest redirect while authenticated, customer->admin `403`, customer logout, admin login + dashboard + logout, and login rate limiting).
+- **Mistakes / Gaps Found**:
+  1. `AuthController::logout()` initially had an inline `require ... ? ... : ...` ternary precedence risk; replaced with explicit `$sessionConfig` dependency injection.
+  2. Initial `tests/phase3_auth_test.php` called `Env::resetForTests()` before autoloading `Env.php`; fixed by requiring `Env.php` first.
+  3. Initial HTTP test run caught `AuthMiddleware` using `urlencode('admin/login')` which produced `admin%2Flogin` in redirect `Location` headers (`3` test failures on initial run); updated to preserve clean `/` path separators (`index.php?page=admin/login`) and re-ran to `15 / 15` passing.
+- **Human Review & Corrections Applied**: *(Awaiting Phase 3 review and approval before Phase 4)*
 
 ## Phase 4 — Core Loyalty Functionality *(Pending)*
 

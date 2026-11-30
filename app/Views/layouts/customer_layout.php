@@ -13,12 +13,12 @@
 <body class="tr-customer-body">
   <a class="tr-skip-link" href="#main-content">Skip to main content</a>
 
-  <div class="tr-demo-banner text-center">
-    <span>Phase 2 UI Preview (Sample Data Only)</span>
-    <span class="mx-2">|</span>
-    <a href="<?= e(tr_url('auth/login')) ?>">Customer Login</a>
-    <span class="mx-1">&middot;</span>
-    <a href="<?= e(tr_url('admin/dashboard')) ?>">Admin Portal</a>
+  <div class="tr-demo-banner d-flex justify-content-between align-items-center px-3">
+    <span>Signed in as <?= e($authUser['full_name'] ?? 'Customer') ?> &middot; Loyalty metrics below are Phase 2 sample data</span>
+    <form method="post" action="index.php?page=auth/logout" class="m-0">
+      <?= tr_csrf_field() ?>
+      <button type="submit" class="btn btn-link btn-sm p-0 text-warning fw-semibold text-decoration-none" style="min-height: 24px; font-size: 0.78rem;">Sign Out</button>
+    </form>
   </div>
 
   <header class="tr-customer-topbar">
@@ -42,6 +42,7 @@
 
   <main id="main-content" class="tr-customer-container" tabindex="-1">
     <div id="tr-toast-region" aria-live="polite"></div>
+    <?php require TR_BASE_PATH . '/app/Views/components/flash_alerts.php'; ?>
     <?= $content ?? '' ?>
   </main>
 

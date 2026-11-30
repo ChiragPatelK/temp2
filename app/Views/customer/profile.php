@@ -54,8 +54,11 @@
     <a href="<?= e(tr_url('customer/feedback')) ?>" class="btn btn-tr-outline btn-sm justify-content-between">
       <span>Product Feedback &amp; Reviews</span><?= tr_icon('arrow-right', 'tr-icon') ?>
     </a>
-    <a href="<?= e(tr_url('auth/login')) ?>" class="btn btn-tr-outline btn-sm text-tr-danger">
-      <span>Sign Out (Preview Login Screen)</span>
-    </a>
+    <form method="post" action="index.php?page=auth/logout" class="m-0">
+      <?= tr_csrf_field() ?>
+      <button type="submit" class="btn btn-tr-outline btn-sm text-tr-danger w-100">
+        <span>Sign Out</span>
+      </button>
+    </form>
   </div>
 </section>

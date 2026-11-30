@@ -46,6 +46,19 @@
      1. Client-side Form Validation & Demo Submit Notice
      ------------------------------------------------------------------------ */
   function initDemoForms() {
+    // Client-side validation for real backend-submitted forms (only stops submit if invalid)
+    qsa('form[data-tr-validate-form]').forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        form.classList.add('was-validated');
+        if (!form.checkValidity()) {
+          event.preventDefault();
+          var firstInvalid = qs(':invalid', form);
+          if (firstInvalid) firstInvalid.focus();
+          showLiveToast('Please correct the highlighted fields before continuing.', 'danger');
+        }
+      });
+    });
+
     qsa('form[data-tr-demo-form]').forEach(function (form) {
       form.addEventListener('submit', function (event) {
         event.preventDefault();

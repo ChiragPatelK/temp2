@@ -2,7 +2,7 @@
 
 A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufacturer to validate factory-issued codes inside sealed packaging, reward verified code claims, prevent code fraud, and manage loyalty operations through an admin portal.
 
-> **Current Project Stage**: **Phase 2 — Complete Frontend UI** *(Completed — awaiting review and approval before starting Phase 3. The UI currently runs as a static sample-data demo; backend authentication, database queries, and persistence are not implemented yet.)*
+> **Current Project Stage**: **Phase 3 — Backend Foundation and Authentication** *(Completed — awaiting review and approval before starting Phase 4. Registration, login, logout, session security, CSRF, login rate limiting, role guards, and one-time CLI admin setup are wired to MySQL/MariaDB; loyalty metrics and tables on dashboards still use Phase 2 sample data until Phases 4–5.)*
 
 ---
 
@@ -48,40 +48,41 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 
 ---
 
-## Development Setup & Current Frontend Preview
-
-### 1. Previewing the Phase 2 Frontend UI (Sample Data Only)
-
-The current repository includes a **frontend-only UI preview** (`public/index.php` and `app/Views/`). Form submissions, login/registration, QR scans, claims, reward redemptions, and admin modals operate strictly on static sample fixtures (`app/Views/sample_data.php`) and **do not** persist changes or connect to MySQL yet.
+## Development Setup & Running Locally (XAMPP)
 
 1. Place this repository inside your XAMPP web root:
    `C:\xampp\htdocs\TrueReward`
-2. Start **Apache** in the XAMPP Control Panel (or run PHP's local dev server inside `public/` for preview).
-3. Open `http://localhost/TrueReward/public/index.php` in your browser to navigate the customer portal, or `http://localhost/TrueReward/public/index.php?page=admin/dashboard` for the admin portal.
-
-### 2. Preparing the Database & Environment (Phase 1 Foundation)
-
-Backend database connectivity, `.env` loading, and cryptographic key usage will be implemented in **Phases 3–4**. To inspect or prepare the database schema locally now:
-
-1. Copy `.env.example` to `.env` for future backend configuration:
+2. Create your local environment file from the template and fill in your DB settings, a strong `APP_IP_HASH_KEY`, and a strong one-time `ADMIN_SETUP_TOKEN` (at least 16 characters):
    ```powershell
    Copy-Item .env.example .env
    ```
-2. Start **MySQL** in the XAMPP Control Panel and import the schema and sample catalog seed data:
+3. Start **Apache** and **MySQL** in the XAMPP Control Panel and import the schema and catalog seed data:
    ```powershell
    C:\xampp\mysql\bin\mysql.exe -u root < database\schema.sql
    C:\xampp\mysql\bin\mysql.exe -u root < database\seed.sql
    ```
    *(See [database/README.md](database/README.md) for schema details and ledger reconciliation queries.)*
+4. **Create the First Admin Account (One-Time CLI Setup)**:
+   `scripts/setup_admin.php` is CLI-only (outside `public/`) and refuses to run if an admin account already exists:
+   ```powershell
+   C:\xampp\php\php.exe scripts\setup_admin.php --token="<YOUR_ADMIN_SETUP_TOKEN>" --name="Factory Owner" --email="admin@example.com" --password="<StrongPass123>"
+   ```
+   After creating the initial admin:
+   - Clear or remove `ADMIN_SETUP_TOKEN` in your `.env` file.
+   - Delete or restrict access to `scripts/setup_admin.php` (never expose `scripts/` over HTTP).
+5. Open the application in your browser:
+   - Customer Sign In / Registration: `http://localhost/TrueReward/public/index.php?page=auth/login`
+   - Admin Sign In: `http://localhost/TrueReward/public/index.php?page=admin/login`
+   - *Note*: Authentication and protected routes are live against `users`, `rate_limit_buckets`, and `audit_logs`. Loyalty dashboards, code claims, points ledger entries, and rewards still display Phase 2 sample fixtures until **Phases 4–5**.
 
 ---
 
 ## Seven-Phase Development Plan
 
 - **Phase 1 *(Completed)***: Project planning, architecture and database (`ARCHITECTURE.md`, `ASSUMPTIONS.md`, 21-table InnoDB schema, seed data, `tests/TEST_PLAN.md`).
-- **Phase 2 *(Completed — Awaiting Review)***: Complete frontend UI (15 customer/auth screens, 13 admin screens, shared Bootstrap 5 design system, Chart.js & `html5-qrcode` integration using sample data only).
-- **Phase 3 *(Next — Pending Approval)***: Backend foundation and authentication (configuration/env loader, PDO database layer, router, sessions, CSRF, role middleware, customer registration/login, one-time admin setup).
-- **Phase 4**: Core loyalty functionality (products, batches, CSPRNG + HMAC-SHA-256 + AES-256-GCM code generation, QR rendering/reprinting, claims, authoritative `points_ledger`, and rewards/redemptions).
+- **Phase 2 *(Completed)***: Complete frontend UI (15 customer/auth screens, 13 admin screens, shared Bootstrap 5 design system, Chart.js & `html5-qrcode` integration).
+- **Phase 3 *(Completed — Awaiting Review)***: Backend foundation and authentication (`Env`, `Database`, `Session`, `Router`, `Request`, `Response`, `View`, `AuthMiddleware`, `GuestMiddleware`, `RoleMiddleware`, `CsrfMiddleware`, `UserModel`, `RateLimitModel`, `AuditLogModel`, `AuthService`, `AuthController`, and CLI `scripts/setup_admin.php`).
+- **Phase 4 *(Next — Pending Approval)***: Core loyalty functionality (products, batches, CSPRNG + HMAC-SHA-256 + AES-256-GCM code generation, QR rendering/reprinting, claims, authoritative `points_ledger`, and rewards/redemptions).
 - **Phase 5**: Eight approved enhancements plus four additional enhancements (tiers, campaigns, batch tracking, fraud detection, badges & challenges, verified feedback, recommendations, code/batch verification, plain-language failure messages, dashboard reward-gap indicator, configurable expiry nudges/allocations, and instant reward preview).
 - **Phase 6**: Admin analytics, testing and security (Chart.js reporting backed by real queries, fraud review actions, audit views, automated workflow/concurrency/security tests, and security hardening).
 - **Phase 7**: Documentation and final release (completed `AI_LOG.md`, updated `README.md`/setup guide, final verification report, and release readiness).
@@ -100,9 +101,11 @@ Backend database connectivity, `.env` loading, and cryptographic key usage will 
 - **Phase 2 (Complete Frontend UI)**:
   - `0017a0f` — `feat: build responsive customer and admin interfaces`
   - `7798c39` — `fix(phase-2): clarify QR placeholders and affordable reward gap display`
+  - `aca71ab` — `docs(phase-2): sync README and AI_LOG phase plan and status`
+- **Phase 3 (Backend Foundation & Authentication)**:
+  - `feat: implement backend core, authentication and role access` *(Current Phase 3 commit)*
 
-### Planned Upcoming Milestones (Phases 3–7)
-- **Phase 3**: `feat: implement backend core, authentication and role access`
+### Planned Upcoming Milestones (Phases 4–7)
 - **Phase 4**: `feat: add products, batches, secure codes, claims, ledger and rewards`
 - **Phase 5**: `feat: implement loyalty enhancements and customer guidance features`
 - **Phase 6**: `test: add admin analytics, security hardening and automated tests`
