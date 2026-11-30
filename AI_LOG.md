@@ -171,7 +171,23 @@ For every phase or significant task, append an entry using the structure below:
 - **Mistakes / Gaps Found**:
   - Prior Phase 3 draft included a hardcoded IP-hash fallback string (`truereward-local-fallback-ip-key`), lacked a mutex around `setup_admin.php`, and showed `--password="..."` in CLI usage examples.
   - Interactive TTY hidden password prompt (`Read-Host -AsSecureString`) was statically reviewed; automated tests exercised `--password-stdin` pipe mode and `--password` rejection.
-- **Human Review & Corrections Applied**: *(Awaiting Phase 3 review and approval before Phase 4)*
+- **Human Review & Corrections Applied**: *(Superseded by Final Phase 3 Setup Prompt Fix below)*
+
+### Final Phase 3 Security Fix — Remove Visible Password Fallback
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Removed the visible-input fallback in `scripts/setup_admin.php` when hidden interactive input is unavailable; enforced failing safely with clear guidance to use a supported hidden prompt terminal or `--password-stdin`.
+- **AI Output Summary**:
+  - Removed the visible `fgets(STDIN)` fallback from `$readHiddenInput` in `scripts/setup_admin.php`; verified `exec` exit codes for PowerShell `Read-Host -AsSecureString` and POSIX `stty -echo`, failing with exit code `1` if hidden input cannot be established or if non-TTY runs omit `--password-stdin`.
+  - Kept `--password` rejection, `GET_LOCK('truereward_initial_admin_setup', 10)`, and `SELECT ... FOR UPDATE` transaction intact.
+  - Added non-TTY refusal test (without `--password-stdin`) to `tests/phase3_auth_test.php`.
+- **Verification Performed**:
+  - `php -l` syntax check on `scripts/setup_admin.php` and `tests/phase3_auth_test.php` (`0` syntax errors).
+  - Re-ran full `tests/phase3_auth_test.php` against XAMPP MariaDB (`10.4.32`) and live HTTP server (`127.0.0.1:8089`): `19 / 19` passed, `0` failed.
+- **Mistakes / Gaps Found (Prior Draft)**:
+  - Prior `scripts/setup_admin.php` fell back to prompting visibly (`input will be visible`) if hidden input failed, and `@system('stty -echo')` did not check whether `stty` succeeded.
+  - Interactive PowerShell TTY prompt remains statically reviewed; automated tests exercised non-TTY refusal, `--password` rejection, `--password-stdin`, and concurrent execution.
+- **Human Review & Corrections Applied**: *(Awaiting Phase 3 approval before Phase 4)*
 
 ## Phase 4 — Core Loyalty Functionality *(Pending)*
 

@@ -42,8 +42,8 @@ if ($envToken === '' || $envToken === 'replace-with-one-time-setup-token' || str
 $readHiddenInput = static function (string $prompt): string {
     $isTty = function_exists('stream_isatty') && stream_isatty(STDIN);
     if (!$isTty) {
-        $line = fgets(STDIN);
-        return $line !== false ? rtrim($line, "\r\n") : '';
+        fwrite(STDERR, "Error: Hidden interactive input cannot be established in a non-interactive terminal. Run interactively in a supported terminal (Windows PowerShell or POSIX TTY with stty) or use the documented `--password-stdin` method.\n");
+        exit(1);
     }
 
     if (PHP_OS_FAMILY === 'Windows') {
@@ -52,24 +52,29 @@ $readHiddenInput = static function (string $prompt): string {
             'powershell -NoProfile -Command "$s = Read-Host -Prompt \'%s\' -AsSecureString; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); [Runtime.InteropServices.Marshal]::PtrToStringAuto($b)"',
             $escapedPrompt
         );
-        $result = shell_exec($psCmd);
-        if (is_string($result)) {
-            return rtrim($result, "\r\n");
+        $psOut = [];
+        $psCode = 1;
+        @exec($psCmd, $psOut, $psCode);
+        if ($psCode === 0 && !empty($psOut)) {
+            return rtrim((string)$psOut[0], "\r\n");
         }
     } else {
-        fwrite(STDOUT, $prompt . ': ');
-        @system('stty -echo');
-        $line = fgets(STDIN);
-        @system('stty echo');
-        fwrite(STDOUT, "\n");
-        if ($line !== false) {
-            return rtrim($line, "\r\n");
+        $sttyOut = [];
+        $sttyCode = 1;
+        @exec('stty -echo 2>/dev/null', $sttyOut, $sttyCode);
+        if ($sttyCode === 0) {
+            fwrite(STDOUT, $prompt . ': ');
+            $line = fgets(STDIN);
+            @exec('stty echo 2>/dev/null');
+            fwrite(STDOUT, "\n");
+            if ($line !== false) {
+                return rtrim($line, "\r\n");
+            }
         }
     }
 
-    fwrite(STDOUT, $prompt . ' (hidden input unavailable; input will be visible): ');
-    $line = fgets(STDIN);
-    return $line !== false ? rtrim($line, "\r\n") : '';
+    fwrite(STDERR, "Error: Hidden interactive input is unavailable in this environment. Use a supported hidden prompt terminal or the documented `--password-stdin` method.\n");
+    exit(1);
 };
 
 $suppliedToken = isset($options['token']) ? (string)$options['token'] : $readHiddenInput('Enter ADMIN_SETUP_TOKEN');
@@ -104,13 +109,16 @@ if ($email === '') {
     $email = mb_strtolower(trim((string)fgets(STDIN)));
 }
 
-$useStdinPipe = array_key_exists('password-stdin', $options) || !(function_exists('stream_isatty') && stream_isatty(STDIN));
-if ($useStdinPipe) {
+$isTty = function_exists('stream_isatty') && stream_isatty(STDIN);
+if (array_key_exists('password-stdin', $options)) {
     $password = rtrim((string)fgets(STDIN), "\r\n");
     $passwordConfirm = $password;
-} else {
+} elseif ($isTty) {
     $password = $readHiddenInput('Admin Password (min 8 chars, letters + numbers)');
     $passwordConfirm = $readHiddenInput('Confirm Admin Password');
+} else {
+    fwrite(STDERR, "Error: Hidden interactive input is unavailable on a non-TTY stream. Use a supported hidden prompt terminal or pass `--password-stdin`.\n");
+    exit(1);
 }
 
 if (mb_strlen($fullName) < 2 || mb_strlen($fullName) > 120) {

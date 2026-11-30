@@ -188,6 +188,26 @@ ENV;
         $codeCliPass !== 0 && str_contains(implode(' ', $outCliPass), 'Do not pass passwords')
     );
 
+    // Non-TTY without --password-stdin must fail safely instead of falling back to visible input
+    $cmdNoTty = sprintf(
+        '"%s" "%s" --token="%s" --name="NoTty Admin" --email="%s"',
+        PHP_BINARY,
+        $baseDir . '/scripts/setup_admin.php',
+        $setupToken,
+        $adminEmail
+    );
+    $noTtyProc = proc_open($cmdNoTty, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $noTtyPipes);
+    fwrite($noTtyPipes[0], "AdminPass123\n");
+    fclose($noTtyPipes[0]);
+    $noTtyOut = stream_get_contents($noTtyPipes[1]) . stream_get_contents($noTtyPipes[2]);
+    fclose($noTtyPipes[1]);
+    fclose($noTtyPipes[2]);
+    $noTtyCode = proc_close($noTtyProc);
+    recordTest(
+        'CLI setup_admin.php fails safely on non-TTY without --password-stdin (no visible fallback)',
+        $noTtyCode !== 0 && str_contains($noTtyOut, 'Hidden interactive input') && !str_contains($noTtyOut, 'AdminPass123')
+    );
+
     $hadAdminBefore = $users->adminExists();
     if (!$hadAdminBefore) {
         // Launch two concurrent setup_admin.php processes simultaneously via stdin pipe
