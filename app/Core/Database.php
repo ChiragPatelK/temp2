@@ -20,12 +20,34 @@ final class Database
             return self::$instance;
         }
 
-        $host = $dbConfig['host'] ?? '127.0.0.1';
+        $host = trim((string)($dbConfig['host'] ?? ''));
         $port = (int)($dbConfig['port'] ?? 3306);
-        $name = $dbConfig['name'] ?? 'truereward';
-        $charset = $dbConfig['charset'] ?? 'utf8mb4';
-        $user = $dbConfig['user'] ?? 'root';
-        $pass = $dbConfig['pass'] ?? '';
+        $name = trim((string)($dbConfig['name'] ?? ''));
+        $charset = trim((string)($dbConfig['charset'] ?? 'utf8mb4'));
+        $user = trim((string)($dbConfig['user'] ?? ''));
+        $pass = (string)($dbConfig['pass'] ?? '');
+
+        $missing = [];
+        if ($host === '') {
+            $missing[] = 'DB_HOST';
+        }
+        if ($port <= 0) {
+            $missing[] = 'DB_PORT';
+        }
+        if ($name === '') {
+            $missing[] = 'DB_NAME';
+        }
+        if ($user === '') {
+            $missing[] = 'DB_USER';
+        }
+        if ($charset === '') {
+            $charset = 'utf8mb4';
+        }
+        if ($missing !== []) {
+            $message = 'Database configuration is incomplete: missing or invalid ' . implode(', ', $missing) . '.';
+            error_log('[TrueReward DB] ' . $message);
+            throw new \RuntimeException($message);
+        }
 
         $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $host, $port, $name, $charset);
 

@@ -351,6 +351,19 @@ For every phase or significant task, append an entry using the structure below:
   - `tests/phase3_auth_test.php` initially failed HTTP checks when run without `.env` because its temporary `.env` lacked `CODE_HMAC_KEY` and `CODE_ENCRYPTION_KEY` required by `public/index.php` since Phase 4.
   - Responsive browser viewport inspection (`375px`, `430px`, `768px`, `1366px`, `1920px`) remains Pending manual Chrome verification (DevTools remote debugging not active).
 - **Human Review & Corrections Applied**: *(Awaiting Phase 6 final review approval before starting Phase 7)*
+- **XAMPP Local Startup & Apache Routing Fixes**:
+  - **Root Causes Identified**:
+    1. `HTTP 500 Configuration Error` on `http://localhost/TrueReward/public/`: No `.env` file existed at project root (`C:\xampp\htdocs\TrueReward\.env`), so `APP_IP_HASH_KEY`, `CODE_HMAC_KEY`, and `CODE_ENCRYPTION_KEY` evaluated to empty strings and failed strict startup validation in `public/index.php`.
+    2. `Index of /truereward` directory listing on `http://localhost/TrueReward/`: Neither project root nor `public/` had an `.htaccess` file, and XAMPP Apache's `DocumentRoot` (`C:\xampp\htdocs`) has `Options Indexes` enabled.
+  - **Changes Made**:
+    - Added `.htaccess` at project root (`Options -Indexes`, `mod_rewrite` redirect from `/` to `public/` preserving URL prefix, and `403` denial for `.env*`, `app/`, `config/`, `database/`, `scripts/`, `storage/`, `tests/`, `*.md`, `*.sql`, and dotfiles).
+    - Added `public/.htaccess` (`Options -Indexes`, `DirectoryIndex index.php`, blocks dotfiles and directory browsing under `public/` such as `assets/`, routes clean paths to `index.php`).
+    - Updated `app/Core/Database.php` to validate required DB config keys (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`) without exposing `DB_PASS` or credentials.
+    - Updated `public/index.php` to preserve strict validation while giving non-secret `APP_ENV=local` setup hints when `.env` is missing or DB config is incomplete, while keeping generic error messages in non-local environments.
+    - Clarified `.env.example` and updated `README.md` with PowerShell 256-bit key generation commands, `.env` project-root placement, DB configuration, local HTTP vs production HTTPS cookie settings, optional Apache `DocumentRoot` guidance, and troubleshooting.
+  - **Verification**:
+    - `php -l` passed on `app/Core/Database.php` and `public/index.php`; `node --check public/assets/js/truereward.js` passed.
+    - Live XAMPP Apache + MariaDB HTTP checks verified: missing `.env` returns HTTP 500 with local setup hint; `APP_ENV=production` + `SESSION_COOKIE_SECURE=false` fails closed with HTTP 500 generic message; missing `DB_NAME` returns HTTP 503 without leaking `DB_PASS`; `http://localhost/TrueReward/` returns `302` -> `/TrueReward/public/`; `.env`, `.env.example`, `app/`, `config/app.php`, `database/schema.sql`, `storage/`, `tests/`, `README.md`, and `public/assets/` all return `403`; with valid temporary `.env`, `/TrueReward/`, `/TrueReward/public/`, `auth/login`, `admin/login`, and `truereward.css` all return `HTTP 200`. Temporary `.env` was removed after testing.
 
 ## Phase 7 — Documentation and Final Release *(Pending)*
 

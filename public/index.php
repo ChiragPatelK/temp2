@@ -52,6 +52,7 @@ use App\Services\RewardService;
 
 $config = require dirname(__DIR__) . '/app/Core/bootstrap.php';
 Response::sendSecurityHeaders();
+$isLocalEnv = strtolower(trim((string)($config['app']['env'] ?? 'local'))) === 'local';
 
 try {
     Request::assertValidIpHashKey((string)($config['app']['ip_hash_key'] ?? ''));
@@ -63,10 +64,21 @@ try {
     Session::start($config['session']);
 } catch (\RuntimeException $e) {
     error_log('[TrueReward Config] Startup configuration check failed: ' . $e->getMessage());
+    $userMessage = 'Application security configuration is incomplete or unsafe for this environment. Please contact the administrator.';
+    if ($isLocalEnv) {
+        $envFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env';
+        if (!is_file($envFile)) {
+            $userMessage = 'Application security configuration is incomplete or unsafe for this environment. '
+                . 'No .env file was found at the project root (' . $envFile . '). '
+                . 'Copy .env.example to .env at the project root and set three independent 64-character hex keys for APP_IP_HASH_KEY, CODE_HMAC_KEY, and CODE_ENCRYPTION_KEY.';
+        } else {
+            $userMessage = 'Application security configuration is incomplete or unsafe for this environment. ' . $e->getMessage();
+        }
+    }
     Response::error(
         500,
         'Configuration Error',
-        'Application security configuration is incomplete or unsafe for this environment. Please contact the administrator.'
+        $userMessage
     );
     exit;
 }
@@ -74,7 +86,11 @@ try {
 try {
     $pdo = Database::connect($config['db']);
 } catch (\Throwable $e) {
-    Response::error(503, 'Service Unavailable', 'Database service is temporarily unavailable. Please try again shortly.');
+    $dbMessage = 'Database service is temporarily unavailable. Please try again shortly.';
+    if ($isLocalEnv && str_starts_with($e->getMessage(), 'Database configuration is incomplete:')) {
+        $dbMessage = $e->getMessage() . ' Check DB_HOST, DB_PORT, DB_NAME, DB_USER, and DB_PASS in your project root .env file.';
+    }
+    Response::error(503, 'Service Unavailable', $dbMessage);
     exit;
 }
 

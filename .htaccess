@@ -1,0 +1,29 @@
+# TrueReward Root Apache Configuration
+# Disables directory listing and blocks direct HTTP access to internal files/folders.
+
+Options -Indexes
+
+<FilesMatch "(^\.|\.(md|sql|log|bak|sh|ps1|bat|json|lock|yml|yaml|ini|txt)$)">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block hidden/dotfiles (.env, .env.example, .git, .htaccess, etc.)
+    RewriteRule "(^|/)\." - [F,L]
+
+    # Block direct web access to internal application directories and root docs
+    RewriteRule ^(app|config|database|scripts|storage|tests)(/.*)?$ - [F,L]
+    RewriteRule \.(md|sql|log|bak|sh|ps1|bat|json|lock|yml|yaml|ini|txt)$ - [F,L]
+
+    # Safely redirect project root (/TrueReward or /TrueReward/) to public/ preserving the URL prefix
+    RewriteCond %{REQUEST_URI} ^(.*/)$
+    RewriteRule ^$ %1public/ [R=302,L]
+
+    # Allow requests under public/ to be handled by public/.htaccess
+    RewriteRule ^public(/.*)?$ - [L]
+
+    # Deny any other unexpected path at the project root
+    RewriteRule ^ - [F,L]
+</IfModule>

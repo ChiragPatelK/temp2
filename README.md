@@ -52,10 +52,18 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 
 1. Place this repository inside your XAMPP web root:
    `C:\xampp\htdocs\TrueReward`
-2. Create your local environment file from the template and fill in your DB settings, strong 64-character hex keys (`APP_IP_HASH_KEY`, `CODE_HMAC_KEY`, `CODE_ENCRYPTION_KEY`), and a strong one-time `ADMIN_SETUP_TOKEN` (at least 16 characters):
+2. Create your local environment file **at the project root** (`C:\xampp\htdocs\TrueReward\.env`, **not** inside `public/`):
    ```powershell
+   cd C:\xampp\htdocs\TrueReward
    Copy-Item .env.example .env
    ```
+   Generate three **independent** cryptographically secure 256-bit (64-character hex) keys in Windows PowerShell and set them in `.env` for `APP_IP_HASH_KEY`, `CODE_HMAC_KEY`, and `CODE_ENCRYPTION_KEY` (plus a strong one-time `ADMIN_SETUP_TOKEN` of at least 16 characters):
+   ```powershell
+   $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+   $bytes = New-Object byte[] 32
+   1..3 | ForEach-Object { $rng.GetBytes($bytes); ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant() }
+   ```
+   - **Database**: Verify `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_NAME=truereward`, `DB_USER=root`, `DB_PASS=` (or your MySQL password), and `DB_CHARSET=utf8mb4` in `.env`.
    - **Local XAMPP HTTP**: Keep `APP_ENV=local` and `SESSION_COOKIE_SECURE=false`.
    - **Production HTTPS**: Set `APP_ENV=production` and `SESSION_COOKIE_SECURE=true` (required; the application fails safely if `APP_ENV=production` is paired with `SESSION_COOKIE_SECURE=false`).
 3. Start **Apache** and **MySQL** in the XAMPP Control Panel and import the schema and catalog seed data:
@@ -73,9 +81,17 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
    - Clear or remove `ADMIN_SETUP_TOKEN` in your `.env` file.
    - Delete or restrict access to `scripts/setup_admin.php` (never expose `scripts/` over HTTP).
 5. Open the application in your browser:
+   - Project Root (auto-redirects to `public/`): `http://localhost/TrueReward/`
+   - Public Entry Point: `http://localhost/TrueReward/public/`
    - Customer Sign In / Registration: `http://localhost/TrueReward/public/index.php?page=auth/login`
    - Admin Sign In: `http://localhost/TrueReward/public/index.php?page=admin/login`
+   - *Optional (Production-Style Apache VirtualHost)*: Point Apache `DocumentRoot` directly to `C:\xampp\htdocs\TrueReward\public` with `AllowOverride All` and update `APP_URL` in `.env` accordingly so internal directories (`app/`, `config/`, `database/`, `storage/`, `tests/`) remain completely outside the web root.
    - *Note*: Authentication, core loyalty workflows, all 12 approved enhancements, admin analytics/reporting, fraud monitoring, and the audit log viewer are live against MySQL/MariaDB.
+
+### Troubleshooting Local Startup
+- **HTTP 500 Configuration Error**: Ensure `C:\xampp\htdocs\TrueReward\.env` exists at the project root (not inside `public/`), `APP_IP_HASH_KEY`, `CODE_HMAC_KEY`, and `CODE_ENCRYPTION_KEY` are replaced with real 64-character hex keys (placeholder values are rejected), and `SESSION_COOKIE_SECURE=false` when `APP_ENV=local` over HTTP.
+- **HTTP 503 Service Unavailable**: Ensure MySQL/MariaDB is running in XAMPP, `database\schema.sql` has been imported, and `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASS` are set in `.env`.
+- **Directory Listing (`Index of /truereward`)**: Ensure `.htaccess` and `public\.htaccess` are present and `AllowOverride All` + `mod_rewrite` are enabled in `C:\xampp\apache\conf\httpd.conf` (enabled by default in XAMPP).
 
 ---
 

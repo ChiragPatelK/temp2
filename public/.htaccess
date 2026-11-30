@@ -1,6 +1,30 @@
+# TrueReward Public Entry-Point Apache Configuration
+# Disables directory listing and routes requests cleanly through public/index.php.
+
+Options -Indexes
+DirectoryIndex index.php
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
 <IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteRule ^ index.php [QSA,L]
+    RewriteEngine On
+
+    # Block dotfiles inside public/
+    RewriteRule "(^|/)\." - [F,L]
+
+    # Serve public/ root directly via index.php
+    RewriteRule ^$ index.php [QSA,L]
+
+    # Serve existing static files (CSS, JS, images) and index.php directly
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Block directory browsing of subdirectories (e.g., assets/, assets/css/)
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [F,L]
+
+    # Route clean paths to index.php
+    RewriteRule ^ index.php [QSA,L]
 </IfModule>
