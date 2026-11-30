@@ -53,8 +53,9 @@ if (!function_exists('tr_status_badge')) {
 
 if (!function_exists('tr_sample_qr_svg')) {
     /**
-     * Generates a deterministic vector QR-style preview matrix for Phase 2 UI mockups.
-     * Real cryptographic QR encoding will be wired in Phase 4.
+     * Generates a decorative QR-like placeholder matrix for Phase 2 UI layout only.
+     * NOT a valid scannable QR code and cannot verify a real product.
+     * Real scannable QR generation is deferred to Phase 4.
      */
     function tr_sample_qr_svg(string $seedText, int $size = 112): string
     {
@@ -74,9 +75,14 @@ if (!function_exists('tr_sample_qr_svg')) {
                 }
             }
         }
-        return '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 100 100" role="img" aria-label="Sample QR code for ' . e($seedText) . '">'
+        $svg = '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 100 100" role="img" aria-label="Demo Placeholder — Not Scannable (decorative preview for ' . e($seedText) . ')">'
             . '<rect width="100" height="100" rx="8" fill="#FFFFFF" stroke="#E3E8E4"/>'
             . $rects
             . '</svg>';
+
+        return '<div class="d-inline-flex flex-column align-items-center">'
+            . $svg
+            . '<span class="tr-badge tr-badge-warning mt-1" style="font-size: 0.65rem;">Demo Placeholder — Not Scannable</span>'
+            . '</div>';
     }
 }

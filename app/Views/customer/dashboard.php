@@ -3,21 +3,35 @@ $customer = $data['customer'];
 $tier = $customer['tier'];
 $available = $customer['available_points'];
 
-// Closest 2 eligible active in-stock rewards where cost > available balance
-$gapRewards = array_values(array_filter($data['rewards'], static function ($r) use ($available, $tier) {
+// Eligible rewards: active, in stock, and tier-eligible
+$eligibleRewards = array_values(array_filter($data['rewards'], static function ($r) use ($tier) {
     return $r['status'] === 'active'
         && $r['stock'] > 0
-        && $r['min_tier_id'] <= $tier['id']
-        && $r['cost'] > $available;
+        && $r['min_tier_id'] <= $tier['id'];
 }));
-usort($gapRewards, static function ($a, $b) use ($available) {
+
+$affordableRewards = array_values(array_filter($eligibleRewards, static fn($r) => $r['cost'] <= $available));
+usort($affordableRewards, static function ($a, $b) use ($available) {
+    $diffA = $available - $a['cost'];
+    $diffB = $available - $b['cost'];
+    if ($diffA !== $diffB) return $diffA <=> $diffB;
+    if ($a['cost'] !== $b['cost']) return $b['cost'] <=> $a['cost'];
+    return $a['id'] <=> $b['id'];
+});
+
+$upcomingRewards = array_values(array_filter($eligibleRewards, static fn($r) => $r['cost'] > $available));
+usort($upcomingRewards, static function ($a, $b) use ($available) {
     $gapA = $a['cost'] - $available;
     $gapB = $b['cost'] - $available;
     if ($gapA !== $gapB) return $gapA <=> $gapB;
     if ($a['cost'] !== $b['cost']) return $a['cost'] <=> $b['cost'];
     return $a['id'] <=> $b['id'];
 });
-$gapRewards = array_slice($gapRewards, 0, 2);
+
+$hasAffordable = count($affordableRewards) > 0;
+$closestRewards = $hasAffordable
+    ? array_slice($affordableRewards, 0, 2)
+    : array_slice($upcomingRewards, 0, 2);
 ?>
 
 <section class="mb-3">
@@ -77,25 +91,50 @@ $gapRewards = array_slice($gapRewards, 0, 2);
     <h2 id="gap-heading" class="h6 fw-bold mb-0">Closest Eligible Rewards</h2>
     <a href="<?= e(tr_url('customer/rewards')) ?>" class="small fw-semibold text-tr-primary text-decoration-none">See all</a>
   </div>
-  <p class="small text-tr-muted mb-3">Based on your current available balance and tier eligibility.</p>
+  <p class="small text-tr-muted mb-3">
+    <?= $hasAffordable
+      ? 'Rewards you can redeem right now with your current balance and tier:'
+      : 'Based on your current available balance and tier eligibility.' ?>
+  </p>
 
-  <?php foreach ($gapRewards as $rw):
-    $gap = $rw['cost'] - $available;
-    $pct = (int)floor(($available / $rw['cost']) * 100);
-  ?>
-  <div class="border rounded-3 p-3 mb-2" style="border-color: var(--tr-border) !important;">
-    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-      <div>
-        <div class="fw-semibold small"><?= e($rw['name']) ?></div>
-        <div class="small text-tr-muted"><?= e(number_format($rw['cost'])) ?> pts required</div>
+  <?php if (empty($closestRewards)): ?>
+    <div class="small text-tr-muted py-2">No active in-stock rewards match your tier right now.</div>
+  <?php else: ?>
+    <?php foreach ($closestRewards as $rw):
+      $isAffordable = $rw['cost'] <= $available;
+      $gap = max(0, $rw['cost'] - $available);
+      $pct = $isAffordable ? 100 : (int)floor(($available / $rw['cost']) * 100);
+    ?>
+    <div class="border rounded-3 p-3 mb-2" style="border-color: var(--tr-border) !important;">
+      <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+        <div>
+          <div class="fw-semibold small"><?= e($rw['name']) ?></div>
+          <div class="small text-tr-muted"><?= e(number_format($rw['cost'])) ?> pts required &middot; <?= e($rw['stock']) ?> in stock</div>
+        </div>
+        <?php if ($isAffordable): ?>
+          <span class="tr-badge tr-badge-success"><?= tr_icon('check-circle', 'tr-icon') ?><span>Available to redeem</span></span>
+        <?php else: ?>
+          <span class="tr-badge tr-badge-warning"><?= tr_icon('clock', 'tr-icon') ?><span><?= e(number_format($gap)) ?> more points</span></span>
+        <?php endif; ?>
       </div>
-      <span class="tr-badge tr-badge-warning"><?= tr_icon('clock', 'tr-icon') ?><span><?= e(number_format($gap)) ?> more points</span></span>
+      <div class="tr-progress mt-2" role="progressbar" aria-valuenow="<?= e($pct) ?>" aria-valuemin="0" aria-valuemax="100" aria-label="Progress toward <?= e($rw['name']) ?>">
+        <div class="tr-progress-bar <?= $isAffordable ? '' : 'tr-progress-bar-amber' ?>" style="width: <?= e($pct) ?>%;"></div>
+      </div>
+      <?php if ($isAffordable): ?>
+      <div class="mt-2 text-end">
+        <a href="<?= e(tr_url('customer/reward-redeem', ['reward_id' => $rw['id']])) ?>" class="small fw-semibold text-tr-primary text-decoration-none">Preview &amp; Redeem &rarr;</a>
+      </div>
+      <?php endif; ?>
     </div>
-    <div class="tr-progress mt-2" role="progressbar" aria-valuenow="<?= e($pct) ?>" aria-valuemin="0" aria-valuemax="100" aria-label="Progress toward <?= e($rw['name']) ?>">
-      <div class="tr-progress-bar tr-progress-bar-amber" style="width: <?= e($pct) ?>%;"></div>
-    </div>
-  </div>
-  <?php endforeach; ?>
+    <?php endforeach; ?>
+    <?php if ($hasAffordable && !empty($upcomingRewards)):
+      $nextUp = $upcomingRewards[0];
+    ?>
+      <div class="small text-tr-muted mt-2">
+        Next goal: <strong><?= e($nextUp['name']) ?></strong> (<?= e(number_format($nextUp['cost'] - $available)) ?> more points).
+      </div>
+    <?php endif; ?>
+  <?php endif; ?>
 </section>
 
 <!-- Additional Enhancement 3: Optional Expiry Nudge Policy Preview (Disabled by Default) -->

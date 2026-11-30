@@ -43,10 +43,13 @@
 
 <!-- Print-Ready QR Label Sheet -->
 <section class="tr-card p-3 p-md-4">
-  <div class="d-flex justify-content-between align-items-center mb-3 tr-no-print">
-    <h2 class="h6 fw-bold mb-0">Print-Ready QR Sheet Preview (6 Sample Labels)</h2>
-    <span class="tr-badge tr-badge-neutral">A4 / Letter Grid</span>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 tr-no-print">
+    <h2 class="h6 fw-bold mb-0">QR Sheet Layout Preview (6 Sample Labels)</h2>
+    <span class="tr-badge tr-badge-warning"><?= tr_icon('alert', 'tr-icon') ?><span>Demo Placeholder — Not Scannable</span></span>
   </div>
+  <p class="small text-tr-muted mb-3 tr-no-print">
+    These graphics are decorative layout placeholders only and cannot be scanned or used to verify a real product. Scannable cryptographic QR codes are generated in Phase 4.
+  </p>
 
   <div class="tr-qr-sheet-grid">
     <?php
@@ -61,9 +64,9 @@
     foreach ($sampleLabels as $lbl):
     ?>
     <div class="tr-qr-label-card">
-      <div class="small fw-bold text-tr-primary mb-1">TrueReward Verify</div>
+      <div class="small fw-bold text-tr-primary mb-1">TrueReward Label Preview</div>
       <div class="my-2 d-flex justify-content-center"><?= tr_sample_qr_svg($lbl['serial'], 108) ?></div>
-      <div class="fw-bold" style="font-family: monospace; font-size: 0.72rem;"><?= e($lbl['code']) ?></div>
+      <div class="fw-bold mt-1" style="font-family: monospace; font-size: 0.72rem;"><?= e($lbl['code']) ?></div>
       <div class="text-tr-muted mt-1" style="font-size: 0.7rem;">Serial: <?= e($lbl['serial']) ?> &middot; <?= e($lbl['sku']) ?></div>
       <div class="text-tr-muted" style="font-size: 0.68rem;"><?= e($lbl['batch']) ?></div>
     </div>

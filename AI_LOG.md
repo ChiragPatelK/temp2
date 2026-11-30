@@ -113,7 +113,22 @@ For every phase or significant task, append an entry using the structure below:
 - **Mistakes / Gaps Found**:
   - Automated headless Chrome DevTools inspection could not run because `DevToolsActivePort` was unavailable on this host (`chrome_devtools` could not connect to Chrome). Visual viewport rendering (`390px` mobile, `820px` tablet, `1280px` desktop) and live browser console execution remain to be visually verified in a local browser.
   - Placed views under the Phase 1 `app/Views/` directory (plus `app/Views/components/`) and images under `public/assets/img/` rather than creating separate `views/` or `public/assets/images/` folders.
-- **Human Review & Corrections Applied**: *(Awaiting Phase 2 review and approval before Phase 3)*
+- **Human Review & Corrections Applied**: *(Superseded by Phase 2 Review Corrections below)*
+
+### Phase 2 Review — QR Placeholder & Dashboard Gap Corrections
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Clarified decorative QR preview placeholders (`"Demo Placeholder — Not Scannable"`) and updated the customer dashboard Closest Eligible Rewards section to display closest affordable eligible rewards with `"Available to redeem"` when the customer already affords rewards.
+- **AI Output Summary**:
+  - Updated `tr_sample_qr_svg()` in `app/Views/components/ui.php` and `app/Views/admin/codes_export.php` to explicitly label all decorative QR graphics `"Demo Placeholder — Not Scannable"`, replace `"TrueReward Verify"` with `"TrueReward Label Preview"`, and state that placeholder labels cannot be scanned or verify real products.
+  - Updated `app/Views/customer/dashboard.php` so when eligible active in-stock tier-qualified rewards exist with `cost <= available_points`, the top 2 closest affordable rewards render with `"Available to redeem"` and a `Preview & Redeem` link (falling back to `"X more points"` when none are yet affordable).
+- **Verification Performed**:
+  - `php -l` syntax check on `app/Views/components/ui.php`, `app/Views/admin/codes_export.php`, and `app/Views/customer/dashboard.php` (`0` syntax errors).
+  - Local PHP built-in server HTTP render verification (`127.0.0.1:8088`) confirmed `customer/dashboard` renders `"Available to redeem"`, `"Eco-Friendly Microfiber Cleaning Kit"`, and `"Insulated Stainless Travel Mug"`, and `admin/codes-export` renders `"Demo Placeholder — Not Scannable"` without `"TrueReward Verify"`.
+- **Mistakes / Gaps Found (Prior Draft)**:
+  1. `tr_sample_qr_svg()` and `codes_export.php` previously lacked an explicit `"Demo Placeholder — Not Scannable"` warning and used `"TrueReward Verify"`.
+  2. `customer/dashboard.php` previously filtered only `cost > available`, hiding rewards the customer could already afford (`300` and `400` pts with `420`-pt balance).
+- **Human Review & Corrections Applied**: *(Awaiting Phase 2 approval before Phase 3)*
 
 ## Phase 3 — Authentication & Authorization *(Pending)*
 
