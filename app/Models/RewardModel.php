@@ -28,7 +28,9 @@ final class RewardModel
 
     public function allActive(): array
     {
-        $sql = 'SELECT r.*, COALESCE(mt.name, "Bronze") AS min_tier_name, COALESCE(mt.id, 1) AS effective_min_tier_id
+        $sql = 'SELECT r.*, COALESCE(mt.name, "Bronze") AS min_tier_name,
+                       COALESCE(mt.id, 1) AS effective_min_tier_id,
+                       COALESCE(mt.sort_order, 1) AS effective_min_tier_sort_order
                 FROM rewards r
                 LEFT JOIN membership_tiers mt ON mt.id = r.min_tier_id
                 WHERE r.is_active = 1
@@ -39,7 +41,9 @@ final class RewardModel
     public function findById(int $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT r.*, COALESCE(mt.name, "Bronze") AS min_tier_name, COALESCE(mt.id, 1) AS effective_min_tier_id
+            'SELECT r.*, COALESCE(mt.name, "Bronze") AS min_tier_name,
+                    COALESCE(mt.id, 1) AS effective_min_tier_id,
+                    COALESCE(mt.sort_order, 1) AS effective_min_tier_sort_order
              FROM rewards r
              LEFT JOIN membership_tiers mt ON mt.id = r.min_tier_id
              WHERE r.id = :id LIMIT 1'

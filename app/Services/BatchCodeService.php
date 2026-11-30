@@ -193,25 +193,43 @@ final class BatchCodeService
 
     public function setBlockStatus(int $codeId, bool $block, int $adminUserId, string $ipHash): array
     {
-        $code = $this->codes->findById($codeId);
-        if ($code === null) {
-            return ['ok' => false, 'error' => 'Product code not found.'];
-        }
-        if ($code['status'] === 'redeemed') {
-            return ['ok' => false, 'error' => 'Already redeemed codes cannot be blocked or unblocked.'];
-        }
-        $target = $block ? 'blocked' : ($code['print_count'] > 0 ? 'printed' : 'generated');
-
         $this->pdo->beginTransaction();
         try {
-            $this->codes->updateStatus($codeId, $target);
+            $code = $this->codes->findByIdForUpdate($codeId);
+            if ($code === null) {
+                $this->pdo->rollBack();
+                return ['ok' => false, 'error' => 'Product code not found.'];
+            }
+
+            $currentStatus = (string)$code['status'];
+            if ($currentStatus === 'redeemed') {
+                $this->pdo->rollBack();
+                return ['ok' => false, 'error' => 'Already redeemed codes cannot be blocked or unblocked.'];
+            }
+            if ($currentStatus === 'recalled') {
+                $this->pdo->rollBack();
+                return ['ok' => false, 'error' => 'Recalled codes cannot be unblocked or changed back to generated/printed.'];
+            }
+
+            $target = $block ? 'blocked' : ((int)$code['print_count'] > 0 ? 'printed' : 'generated');
+            if ($currentStatus === $target) {
+                $this->pdo->rollBack();
+                return ['ok' => false, 'error' => "Product code is already {$target}."];
+            }
+
+            $allowedFrom = $block ? ['generated', 'printed'] : ['blocked'];
+            if (!$this->codes->updateStatusIfIn($codeId, $target, $allowedFrom)) {
+                $this->pdo->rollBack();
+                return ['ok' => false, 'error' => 'Product code status changed concurrently and could not be updated.'];
+            }
+
             $this->audit->record(
                 $adminUserId,
                 'admin',
                 $block ? 'code.block' : 'code.unblock',
                 'product_codes',
                 $codeId,
-                ['serial_number' => $code['serial_number'], 'new_status' => $target],
+                ['serial_number' => $code['serial_number'], 'from_status' => $currentStatus, 'new_status' => $target],
                 $ipHash
             );
             $this->pdo->commit();

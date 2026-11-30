@@ -71,11 +71,17 @@ $nextReward = $preview['next_reward'];
       Insufficient available points for this quantity. Reduce quantity or claim more product codes.
     </div>
 
+    <?php if (empty($preview['tier_eligible'])): ?>
+    <div class="alert border-0 p-3 small mb-3" style="background-color: var(--tr-danger-soft); color: var(--tr-danger); border-radius: 12px;" role="alert">
+      <?= e($preview['tier_message'] ?? 'Your current membership tier is below the minimum tier required for this reward.') ?>
+    </div>
+    <?php endif; ?>
+
     <p class="small text-tr-muted mb-3">
       <?= tr_icon('shield', 'tr-icon text-tr-primary') ?>
       Stock, tier eligibility, and balance are re-checked inside a database lock when you confirm.
     </p>
 
-    <button type="submit" id="btn-confirm-redeem" class="btn btn-tr-primary w-100" <?= $stock <= 0 ? 'disabled' : '' ?>>Confirm Redemption Request</button>
+    <button type="submit" id="btn-confirm-redeem" class="btn btn-tr-primary w-100" <?= ($stock <= 0 || empty($preview['tier_eligible'])) ? 'disabled' : '' ?>>Confirm Redemption Request</button>
   </form>
 </section>

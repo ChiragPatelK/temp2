@@ -206,7 +206,25 @@ For every phase or significant task, append an entry using the structure below:
 - **Mistakes / Gaps Found**:
   - Initial `tests/phase4_loyalty_test.php` draft referenced mismatched column/method names (`UserModel::create`, `rate_limits`, `audit_logs.metadata`, `campaigns.multiplier`, `csrf_token`) which were caught on first test runs and corrected.
   - Physical camera QR scanning in `html5-qrcode` was not exercised in the automated CLI suite; the `POST index.php?page=customer/claims` endpoint and JS form submission wiring were verified.
-- **Human Review & Corrections Applied**: *(Awaiting Phase 4 review and approval before starting Phase 5)*
+- **Human Review & Corrections Applied**: *(Superseded by Phase 4 Review corrections below)*
+
+### Phase 4 Review — Security & Tier-Eligibility Corrections
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Fixed product-code block/unblock concurrency and status protection in `BatchCodeService.php`, and enforced authoritative membership-tier eligibility in `RewardService.php` (both preview and transactional redemption).
+- **AI Output Summary**:
+  - Updated `ProductCodeModel.php` with `findByIdForUpdate()` (`SELECT ... FOR UPDATE`) and `updateStatusIfIn()` (conditional `WHERE id = ? AND status IN (...)`).
+  - Updated `BatchCodeService::setBlockStatus()` to look up and lock the code row inside the transaction, reject `redeemed` and `recalled` codes after acquiring the lock, and perform a conditional status update so a concurrent claim cannot be overwritten while preserving audit logging and rollback.
+  - Updated `RewardModel.php`, `RewardService.php`, `CustomerLoyaltyController.php`, and `app/Views/customer/reward_redeem.php` to resolve the customer's authoritative membership tier from `customer_memberships` / `membership_tiers` (locked with `FOR UPDATE` during `redeem()`, never trusting browser tier data), enforce `min_tier_id` in both `buildPreview()` and `redeem()`, and display tier ineligibility in the preview UI.
+  - Added tests in `tests/phase4_loyalty_test.php` for redeemed/recalled code protection, concurrent claim-vs-block race, and eligible vs ineligible tier preview & redemption.
+- **Verification Performed**:
+  - `php -l` syntax check across all 7 modified PHP files (`0` errors).
+  - Re-ran `tests/phase4_loyalty_test.php` against XAMPP MariaDB `10.4.32` and live PHP HTTP server (`127.0.0.1:8089`): `15 / 15` passed, `0` failed.
+- **Mistakes / Gaps Found (Prior Phase 4 Draft)**:
+  - Prior `BatchCodeService::setBlockStatus()` queried `product_codes` outside the transaction without `FOR UPDATE`, allowed `recalled` codes to be unblocked back to `generated`/`printed`, and used an unconditional `UPDATE`.
+  - Prior `RewardService::redeem()` and `buildPreview()` did not check `customer_memberships` against `rewards.min_tier_id`.
+  - Physical camera QR scanning via `html5-qrcode` in a live browser remains outside the CLI automated test suite.
+- **Human Review & Corrections Applied**: *(Awaiting Phase 4 approval before starting Phase 5)*
 
 ## Phase 5 — Eight Approved Enhancements Plus Four Additional Enhancements *(Pending)*
 

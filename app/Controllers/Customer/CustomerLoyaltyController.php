@@ -45,12 +45,15 @@ final class CustomerLoyaltyController
         $userId = (int)($user['id'] ?? 0);
         $summary = $this->ledgerService->getSummary($userId);
 
+        $tier = $this->rewardService->getCustomerTier($userId, false);
         $sampleData = require TR_BASE_PATH . '/app/Views/sample_data.php';
         $sampleData['customer']['full_name'] = $user['full_name'] ?? 'Customer';
         $sampleData['customer']['email'] = $user['email'] ?? '';
         $sampleData['customer']['available_points'] = $summary['available_points'];
         $sampleData['customer']['lifetime_points'] = $summary['lifetime_points'];
         $sampleData['customer']['redeemed_points'] = $summary['redeemed_points'];
+        $sampleData['customer']['tier']['id'] = $tier['tier_id'];
+        $sampleData['customer']['tier']['name'] = $tier['tier_name'];
 
         return [
             'userId' => $userId,

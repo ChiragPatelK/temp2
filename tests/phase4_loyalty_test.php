@@ -435,6 +435,114 @@ PHP;
         && !empty($redeemForCancel['ok']) && !empty($tCancel['ok'])
         && $balAfterCancel === $balBeforeCancelRedeem && $stockAfterCancel === 2
     );
+
+    // 10. Redeemed-code & Recalled-code block/unblock protection
+    $redeemedCodeId = (int)$exportRes['rows'][0]['id'];
+    $blkRedeemed = $batchCodeSvc->setBlockStatus($redeemedCodeId, true, $adminId, $ipHash);
+    $unblkRedeemed = $batchCodeSvc->setBlockStatus($redeemedCodeId, false, $adminId, $ipHash);
+
+    $recalledCodeId = (int)$exportRes['rows'][4]['id'];
+    $pdo->prepare("UPDATE product_codes SET status = 'recalled' WHERE id = :id")->execute([':id' => $recalledCodeId]);
+    $unblkRecalled = $batchCodeSvc->setBlockStatus($recalledCodeId, false, $adminId, $ipHash);
+    $blkRecalled = $batchCodeSvc->setBlockStatus($recalledCodeId, true, $adminId, $ipHash);
+    $recalledAfter = (string)$codesModel->findById($recalledCodeId)['status'];
+
+    recordTest(
+        'Redeemed and recalled codes cannot be blocked, unblocked, or reverted to generated/printed',
+        !$blkRedeemed['ok'] && !$unblkRedeemed['ok'] && !$unblkRecalled['ok'] && !$blkRecalled['ok'] && $recalledAfter === 'recalled'
+    );
+
+    // 11. Concurrent claim vs block race on $activeCodes[3]
+    $raceCodeId = (int)$exportRes['rows'][3]['id'];
+    $blkWorkerScript = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'tr_p4_blk_worker_' . getmypid() . '.php';
+    $blkWorkerCode = <<<'PHP'
+<?php
+require $argv[1] . '/app/Core/bootstrap.php';
+$config = require $argv[1] . '/config/app.php';
+$pdo = \App\Core\Database::connect($config['db']);
+$crypto = new \App\Services\CryptoCodeService($config['crypto']['code_hmac_key'], $config['crypto']['code_encryption_key'], $config['crypto']['code_key_version']);
+$svc = new \App\Services\BatchCodeService(
+    $pdo,
+    new \App\Models\BatchModel($pdo),
+    new \App\Models\ProductCodeModel($pdo),
+    $crypto,
+    new \App\Models\AuditLogModel($pdo)
+);
+$res = $svc->setBlockStatus((int)$argv[2], true, (int)$argv[3], $argv[4]);
+echo ($res['ok'] ? 'BLK_OK' : 'BLK_ERR') . "\n";
+PHP;
+    file_put_contents($blkWorkerScript, $blkWorkerCode);
+
+    $cwScript = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'tr_p4_claim_vs_blk_' . getmypid() . '.php';
+    $cwCode = <<<'PHP'
+<?php
+require $argv[1] . '/app/Core/bootstrap.php';
+$config = require $argv[1] . '/config/app.php';
+$pdo = \App\Core\Database::connect($config['db']);
+$crypto = new \App\Services\CryptoCodeService($config['crypto']['code_hmac_key'], $config['crypto']['code_encryption_key'], $config['crypto']['code_key_version']);
+$svc = new \App\Services\ClaimService(
+    $pdo,
+    new \App\Models\ProductCodeModel($pdo),
+    new \App\Models\ClaimModel($pdo),
+    new \App\Models\LedgerModel($pdo),
+    new \App\Models\RateLimitModel($pdo),
+    new \App\Models\FraudEventModel($pdo),
+    $crypto,
+    $config['security']
+);
+$res = $svc->claimCode((int)$argv[2], $argv[3], 'manual_entry', $argv[4], 'RaceWorker');
+echo $res['state'] . "\n";
+PHP;
+    file_put_contents($cwScript, $cwCode);
+
+    $balBeforeRace = $ledgerSvc->getSummary($custAId)['available_points'];
+    $cRaceCmd = sprintf('"%s" "%s" "%s" %d "%s" "%s"', PHP_BINARY, $cwScript, $baseDir, $custAId, $activeCodes[3], $ipHash);
+    $bRaceCmd = sprintf('"%s" "%s" "%s" %d %d "%s"', PHP_BINARY, $blkWorkerScript, $baseDir, $raceCodeId, $adminId, $ipHash);
+    $cp = proc_open($cRaceCmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $cpipes);
+    $bp = proc_open($bRaceCmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $bpipes);
+    $cOut = trim((string)stream_get_contents($cpipes[1]));
+    $bOut = trim((string)stream_get_contents($bpipes[1]));
+    proc_close($cp);
+    proc_close($bp);
+    @unlink($cwScript);
+    @unlink($blkWorkerScript);
+
+    $raceCodeStatus = (string)$codesModel->findById($raceCodeId)['status'];
+    $balAfterRace = $ledgerSvc->getSummary($custAId)['available_points'];
+    $claimWon = ($cOut === 'success' && $bOut === 'BLK_ERR' && $raceCodeStatus === 'redeemed' && $balAfterRace > $balBeforeRace);
+    $blockWon = ($cOut === 'blocked' && $bOut === 'BLK_OK' && $raceCodeStatus === 'blocked' && $balAfterRace === $balBeforeRace);
+    recordTest(
+        'Concurrent claim vs block race: exactly one wins without overwriting status',
+        $claimWon || $blockWon,
+        "claim={$cOut}, block={$bOut}, status={$raceCodeStatus}"
+    );
+
+    // 12. Membership-tier eligibility enforcement in reward preview & redemption
+    $goldRewardId = $rewardsModel->create("P4 Gold Exclusive {$uidTag}", 'Merchandise', 'Requires Gold tier', 10, 5, 3, true, $adminId);
+    $createdIds['reward_ids'][] = $goldRewardId;
+
+    $ineligPreview = $rewardSvc->buildPreview($custAId, $goldRewardId, 1);
+    $ineligRedeem = $rewardSvc->redeem($custAId, $goldRewardId, 1, 'Should fail tier check', $ipHash);
+    $stockAfterInelig = (int)$rewardsModel->findById($goldRewardId)['stock_quantity'];
+
+    // Upgrade Customer A to Gold (tier_id = 3) in customer_memberships
+    $pdo->prepare(
+        "INSERT INTO customer_memberships (user_id, tier_id, lifetime_points_cache, tier_upgraded_at)
+         VALUES (:uid, 3, 1500, NOW())
+         ON DUPLICATE KEY UPDATE tier_id = 3"
+    )->execute([':uid' => $custAId]);
+
+    $eligPreview = $rewardSvc->buildPreview($custAId, $goldRewardId, 1);
+    $eligRedeem = $rewardSvc->redeem($custAId, $goldRewardId, 1, 'Gold tier eligible', $ipHash);
+    $stockAfterElig = (int)$rewardsModel->findById($goldRewardId)['stock_quantity'];
+
+    recordTest(
+        'Reward membership-tier eligibility enforced in preview and transactional redemption',
+        $ineligPreview !== null && $ineligPreview['tier_eligible'] === false && !empty($ineligPreview['tier_message'])
+        && !$ineligRedeem['ok'] && $stockAfterInelig === 5
+        && $eligPreview !== null && $eligPreview['tier_eligible'] === true && $eligPreview['tier_message'] === null
+        && !empty($eligRedeem['ok']) && $stockAfterElig === 4
+    );
 } finally {
     if ($serverProc !== null) {
         proc_terminate($serverProc);
@@ -449,6 +557,7 @@ PHP;
             $pdo->exec("DELETE FROM points_ledger WHERE user_id IN ({$inU})");
             $pdo->exec("DELETE FROM reward_redemptions WHERE user_id IN ({$inU})");
             $pdo->exec("DELETE FROM product_claims WHERE user_id IN ({$inU})");
+            $pdo->exec("DELETE FROM customer_memberships WHERE user_id IN ({$inU})");
             $pdo->exec("DELETE FROM fraud_events WHERE user_id IN ({$inU})");
             $pdo->exec("DELETE FROM audit_logs WHERE actor_user_id IN ({$inU})");
             foreach ($createdIds['user_ids'] as $uid) {
