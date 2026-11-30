@@ -2,7 +2,7 @@
 
 A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufacturer to validate factory-issued codes inside sealed packaging, reward verified code claims, prevent code fraud, and manage loyalty operations through an admin portal.
 
-> **Current Project Stage**: **Phase 1 — Project Discovery, Architecture and Database Design** (Documentation, architecture, folder structure, `.env.example`, and MySQL/MariaDB schema & seed deliverables).
+> **Current Project Stage**: **Phase 2 — Complete Frontend UI** *(Completed — awaiting review and approval before starting Phase 3. The UI currently runs as a static sample-data demo; backend authentication, database queries, and persistence are not implemented yet.)*
 
 ---
 
@@ -48,46 +48,65 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 
 ---
 
-## Initial Development Setup (Phase 1)
+## Development Setup & Current Frontend Preview
+
+### 1. Previewing the Phase 2 Frontend UI (Sample Data Only)
+
+The current repository includes a **frontend-only UI preview** (`public/index.php` and `app/Views/`). Form submissions, login/registration, QR scans, claims, reward redemptions, and admin modals operate strictly on static sample fixtures (`app/Views/sample_data.php`) and **do not** persist changes or connect to MySQL yet.
 
 1. Place this repository inside your XAMPP web root:
    `C:\xampp\htdocs\TrueReward`
-2. Copy `.env.example` to `.env` and configure your database credentials and fresh 256-bit cryptographic keys (generated in later setup):
+2. Start **Apache** in the XAMPP Control Panel (or run PHP's local dev server inside `public/` for preview).
+3. Open `http://localhost/TrueReward/public/index.php` in your browser to navigate the customer portal, or `http://localhost/TrueReward/public/index.php?page=admin/dashboard` for the admin portal.
+
+### 2. Preparing the Database & Environment (Phase 1 Foundation)
+
+Backend database connectivity, `.env` loading, and cryptographic key usage will be implemented in **Phases 3–4**. To inspect or prepare the database schema locally now:
+
+1. Copy `.env.example` to `.env` for future backend configuration:
    ```powershell
    Copy-Item .env.example .env
    ```
-3. Start **Apache** and **MySQL** in the XAMPP Control Panel.
-4. Import the database schema and demonstration seed data:
+2. Start **MySQL** in the XAMPP Control Panel and import the schema and sample catalog seed data:
    ```powershell
    C:\xampp\mysql\bin\mysql.exe -u root < database\schema.sql
    C:\xampp\mysql\bin\mysql.exe -u root < database\seed.sql
    ```
-   *(See [database/README.md](database/README.md) for details.)*
+   *(See [database/README.md](database/README.md) for schema details and ledger reconciliation queries.)*
 
 ---
 
-## Seven-Phase Development Plan & Planned Modules
+## Seven-Phase Development Plan
 
-- **Phase 1 (Current)**: Discovery, modular architecture, security design, 21-table InnoDB schema (including optional expiry allocation design), seed data, test plan, and documentation.
-- **Phase 2**: Core bootstrap, configuration/env loader, PDO database wrapper, front-controller router, and responsive Bootstrap 5 layouts.
-- **Phase 3**: Authentication (`users`, registration, login, lockout, CSRF, role middleware, one-time admin setup script).
-- **Phase 4**: Product & batch management, CSPRNG + HMAC-SHA-256 + AES-256-GCM code generation, QR rendering, and audited admin reprinting.
-- **Phase 5**: Customer code claiming (QR & manual) with plain-language failure messages, authoritative `points_ledger` (plus optional expiry/FIFO allocation hooks), reward catalog, instant reward preview, points-to-reward gap dashboard widget, stock-safe redemptions, cancellations, and admin fulfillment.
-- **Phase 6**: Campaigns, membership tiers, badges, monthly challenges, verified product feedback, rule-based recommendations, expiry nudges (when enabled), fraud monitoring, and Chart.js reporting.
-- **Phase 7**: Automated workflow & security test suite, edge-case verification against the documented test plan, and final documentation polish.
+- **Phase 1 *(Completed)***: Project planning, architecture and database (`ARCHITECTURE.md`, `ASSUMPTIONS.md`, 21-table InnoDB schema, seed data, `tests/TEST_PLAN.md`).
+- **Phase 2 *(Completed — Awaiting Review)***: Complete frontend UI (15 customer/auth screens, 13 admin screens, shared Bootstrap 5 design system, Chart.js & `html5-qrcode` integration using sample data only).
+- **Phase 3 *(Next — Pending Approval)***: Backend foundation and authentication (configuration/env loader, PDO database layer, router, sessions, CSRF, role middleware, customer registration/login, one-time admin setup).
+- **Phase 4**: Core loyalty functionality (products, batches, CSPRNG + HMAC-SHA-256 + AES-256-GCM code generation, QR rendering/reprinting, claims, authoritative `points_ledger`, and rewards/redemptions).
+- **Phase 5**: Eight approved enhancements plus four additional enhancements (tiers, campaigns, batch tracking, fraud detection, badges & challenges, verified feedback, recommendations, code/batch verification, plain-language failure messages, dashboard reward-gap indicator, configurable expiry nudges/allocations, and instant reward preview).
+- **Phase 6**: Admin analytics, testing and security (Chart.js reporting backed by real queries, fraud review actions, audit views, automated workflow/concurrency/security tests, and security hardening).
+- **Phase 7**: Documentation and final release (completed `AI_LOG.md`, updated `README.md`/setup guide, final verification report, and release readiness).
 
 ---
 
-## Planned Git Commit Milestones (8 Checkpoints)
+## Git Commit History & Upcoming Milestones
 
-1. `chore: establish project structure and database architecture` *(Phase 1 — Current)*
-2. `feat: implement core framework and responsive UI layouts` *(Phase 2)*
-3. `feat: implement authentication and role-based access` *(Phase 3)*
-4. `feat: add secure product code generation, QR and audited reprinting` *(Phase 4)*
-5. `feat: implement product claims, points ledger and reward redemptions` *(Phase 5)*
-6. `feat: add tiers, campaigns, challenges, badges and recommendations` *(Phase 6a)*
-7. `feat: add product feedback, fraud monitoring and admin analytics` *(Phase 6b)*
-8. `test: add core workflow, security tests and final documentation` *(Phase 7)*
+### Completed Checkpoints
+- **Phase 1 (Planning, Architecture & Database)**:
+  - `df71f67` — `chore: establish project structure and database architecture`
+  - `9ad5e18` — `docs(phase-1): strengthen schema integrity, ledger rules and DB verification`
+  - `5e2f66c` — `docs(phase-1): integrate four additional enhancements into blueprint`
+  - `b781803` — `docs(phase-1): refine claim reversal allocations, integrity checks and wording`
+  - `145a77c` — `docs(phase-1): resolve claim-reversal deficit and negative-balance rules`
+- **Phase 2 (Complete Frontend UI)**:
+  - `0017a0f` — `feat: build responsive customer and admin interfaces`
+  - `7798c39` — `fix(phase-2): clarify QR placeholders and affordable reward gap display`
+
+### Planned Upcoming Milestones (Phases 3–7)
+- **Phase 3**: `feat: implement backend core, authentication and role access`
+- **Phase 4**: `feat: add products, batches, secure codes, claims, ledger and rewards`
+- **Phase 5**: `feat: implement loyalty enhancements and customer guidance features`
+- **Phase 6**: `test: add admin analytics, security hardening and automated tests`
+- **Phase 7**: `docs: finalize project documentation and release verification`
 
 ---
 

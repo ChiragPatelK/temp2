@@ -93,7 +93,7 @@ For every phase or significant task, append an entry using the structure below:
 - **Mistakes / Gaps Found (Prior Draft)**:
   1. Requiring `SUM(allocated_points) = ABS(debit.points_delta)` on all `claim_reversal` rows conflicted with capping allocations at unconsumed credit remainders when credits were partially/fully spent.
   2. Temporary negative-balance behavior after a spent-credit reversal was previously left implicit.
-- **Human Review & Corrections Applied**: *(Awaiting Phase 1 approval before Phase 2)*
+- **Human Review & Corrections Applied**: *(Phase 1 completed and approved; development proceeded to Phase 2)*
 
 ---
 
@@ -128,24 +128,33 @@ For every phase or significant task, append an entry using the structure below:
 - **Mistakes / Gaps Found (Prior Draft)**:
   1. `tr_sample_qr_svg()` and `codes_export.php` previously lacked an explicit `"Demo Placeholder — Not Scannable"` warning and used `"TrueReward Verify"`.
   2. `customer/dashboard.php` previously filtered only `cost > available`, hiding rewards the customer could already afford (`300` and `400` pts with `420`-pt balance).
-- **Human Review & Corrections Applied**: *(Awaiting Phase 2 approval before Phase 3)*
+- **Human Review & Corrections Applied**: *(Phase 1 completed; Phase 2 UI and review fixes completed — awaiting final Phase 2 approval before Phase 3)*
 
-## Phase 3 — Authentication & Authorization *(Pending)*
+### Phase 2 Documentation Sync — README & Status Alignment
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Updated `README.md` and `AI_LOG.md` to reflect Phase 2 completion (awaiting final approval), align the seven-phase plan and upcoming commit milestones with the agreed sequence and existing Git history, and clearly distinguish the current static frontend demo from pending backend phases.
+- **AI Output Summary**: Updated `README.md` stage banner, setup/preview separation, seven-phase plan, and commit history/milestones; updated `AI_LOG.md` phase status labels without altering historical logs.
+- **Verification Performed**: Static review of `README.md`, `AI_LOG.md`, and `git log --oneline --reverse` to verify exact commit hashes and phase consistency.
+- **Mistakes / Gaps Found (Prior Draft)**: `README.md` still listed Phase 1 as the current stage with an older phase breakdown and milestone list; `AI_LOG.md` still had a stale "Awaiting Phase 1 approval" note and older Phases 3–7 headings.
+- **Human Review & Corrections Applied**: *(Awaiting final Phase 2 approval before Phase 3)*
+
+## Phase 3 — Backend Foundation and Authentication *(Pending)*
 
 - *To be recorded when Phase 3 begins.*
 
-## Phase 4 — Products, Batches & Secure Product Codes *(Pending)*
+## Phase 4 — Core Loyalty Functionality *(Pending)*
 
 - *To be recorded when Phase 4 begins.*
 
-## Phase 5 — Product Claims, Points Ledger & Reward Redemptions *(Pending)*
+## Phase 5 — Eight Approved Enhancements Plus Four Additional Enhancements *(Pending)*
 
 - *To be recorded when Phase 5 begins.*
 
-## Phase 6 — Enhancements, Fraud Monitoring & Reporting *(Pending)*
+## Phase 6 — Admin Analytics, Testing and Security *(Pending)*
 
 - *To be recorded when Phase 6 begins.*
 
-## Phase 7 — Testing & Final Documentation *(Pending)*
+## Phase 7 — Documentation and Final Release *(Pending)*
 
 - *To be recorded when Phase 7 begins.*
