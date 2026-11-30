@@ -18,20 +18,26 @@ This document defines the verification strategy for **TrueReward**, clearly dist
 - `tests/phase3_auth_test.php`: Authentication, CSRF, RBAC, lockout, and `setup_admin.php` security checks (`19/19` passed).
 - `tests/phase4_loyalty_test.php`: Core loyalty, cryptographic keys, concurrency races (`FOR UPDATE`), tier eligibility, export/reprint locking, and batch generation locking (`18/18` passed).
 - `tests/phase5_enhancements_test.php`: All 12 approved enhancements including campaign stacking limits & concurrency, tier progression, challenge/badge deduplication, challenge-reward clawbacks, concurrent points expiry & fail-closed behavior, standalone `Verify Authenticity Only`, and live HTTP routes (`16/16` passed).
-- `tests/phase6_analytics_security_test.php`: Admin analytics KPIs, date filters, Chart.js JSON payloads, CSV formula-injection guard & audited KPI export, audit log pagination/filters, fraud filters, HTTP security headers, and RBAC `403` guards (`5/5` passed).
-
-### Planned Automated Tests (To Be Built in PHP — Phases 6–7)
-- Cryptographic unit tests (`CryptoCodeService`: CSPRNG entropy, canonicalization, HMAC lookup, AES-256-GCM decrypt + AAD tamper failure).
-- Authentication, CSRF, role boundary, and lockout integration tests.
-- Transactional product claim, concurrency (`FOR UPDATE`), campaign priority, tier progression, and claim-reversal reconciliation tests.
-- Transactional reward redemption, stock locking, cancellation/refund, and FIFO `points_ledger_allocations` / expiry tests.
-- Edge-case suites for all **Four Additional Enhancements** (detailed in Section 3 below).
+- `tests/phase6_analytics_security_test.php`: Admin analytics KPIs, date filters, Chart.js JSON payloads, CSV formula-injection guard & audited KPI export, audit log pagination/filters, fraud filters, HTTP security headers, RBAC `403` guards, and transactional fraud-review integrity (audit failure rollback + concurrent review race + CSRF/RBAC) (`8/8` passed).
 
 ### Manual / Browser Tests Still To Be Performed (Phases 2–7)
+- **Responsive Viewport Inspection (`375px`, `430px`, `768px`, `1366px`, `1920px`)**: Pending manual Chrome verification (automated Chrome DevTools MCP connection failed with `DevToolsActivePort` ENOENT because Chrome was not running with remote debugging).
 - Mobile & desktop browser QR camera scanning via `html5-qrcode` + manual fallback.
-- Responsive Bootstrap 5 layout checks across customer and admin views.
-- Admin batch QR label printing/reprinting visual check and Chart.js dashboard rendering.
-- End-to-end XAMPP Apache + MariaDB smoke walkthrough after each phase.
+- Admin batch QR label printing/reprinting visual check and live Chart.js canvas rendering.
+- End-to-end XAMPP Apache + MariaDB smoke walkthrough.
+
+### Phase 6 Test Cases Status
+| Test ID | Type | Scenario / Edge Case | Status |
+| :--- | :--- | :--- | :--- |
+| **TC-P6-01** | Automated | `AdminAnalyticsService` KPIs & date range filters (`7d`/`30d`/`all`/`custom`) | Passed (`phase6_analytics_security_test.php`) |
+| **TC-P6-02** | Automated | Chart.js JSON payload generation & CSV formula injection neutralization | Passed (`phase6_analytics_security_test.php`) |
+| **TC-P6-03** | Automated | `AuditLogModel` pagination/filters & `FraudEventModel` filters | Passed (`phase6_analytics_security_test.php`) |
+| **TC-P6-04** | Automated | Customer RBAC `403` on `admin/dashboard`, `admin/analytics/export`, `admin/audit-log` | Passed (`phase6_analytics_security_test.php`) |
+| **TC-P6-05** | Automated | Live HTTP `200 OK` admin dashboard, CSV export (`analytics.export` audit), audit viewer, fraud filters, security headers | Passed (`phase6_analytics_security_test.php`) |
+| **TC-P6-06** | Automated | `FraudReviewService` invalid ID/status rejection, audit-insert failure rollback, atomic commit | Passed (`phase6_analytics_security_test.php`) |
+| **TC-P6-07** | Automated | Concurrent two-worker fraud review race (no silent overwrite, single audit entry) | Passed (`phase6_analytics_security_test.php`) |
+| **TC-P6-08** | Automated | Unauthorized customer (`403`) & invalid CSRF (`403`) on `POST admin/fraud/review` | Passed (`phase6_analytics_security_test.php`) |
+| **TC-P6-09** | Manual | Responsive browser inspection (`375px`, `430px`, `768px`, `1366px`, `1920px`) across customer & admin portals | Pending (Manual Browser) |
 
 ---
 

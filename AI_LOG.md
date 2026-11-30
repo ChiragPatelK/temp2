@@ -328,7 +328,29 @@ For every phase or significant task, append an entry using the structure below:
 - **Mistakes / Gaps Found**:
   - Security audit identified missing HTTP security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) and unescaped CSV formula characters (`=`, `+`, `-`, `@`) in CSV exports; both were fixed.
   - Attempted live browser viewport inspection (`375px`, `430px`, `768px`, `1366px`, `1920px`) via Chrome DevTools MCP subagent, which could not connect because Chrome was not running with remote debugging (`DevToolsActivePort` ENOENT). Visual browser inspection remains pending manual Chrome verification.
-- **Human Review & Corrections Applied**: *(Awaiting Phase 6 review approval before starting Phase 7)*
+- **Human Review & Corrections Applied**: *(Superseded by Phase 6 Final Review Corrections below)*
+
+### Phase 6 Final Review Corrections — Fraud Review Transaction Integrity & Test Reconciliation
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Hardened `FraudReviewService::reviewEvent()` with a DB transaction, `SELECT ... FOR UPDATE` row locking, valid state-transition enforcement, conditional status update, and atomic `audit_logs` insertion; added fraud-review integrity/concurrency tests; reconciled `tests/TEST_PLAN.md`; updated `tests/phase3_auth_test.php` temp `.env` for Phase 4+ crypto key startup checks; and re-ran all test suites.
+- **AI Output Summary**:
+  - Updated `FraudEventModel.php` with `getPdo()`, `findByIdForUpdate()`, and `updateReviewStatusIfCurrent()`.
+  - Updated `FraudReviewService.php` (`__construct` accepts `?PDO $pdo = null`) and `public/index.php` so `reviewEvent()` runs inside a transaction, locks the target `fraud_events` row with `FOR UPDATE`, validates transitions (`flagged -> under_review|dismissed|confirmed_abuse`, `under_review -> dismissed|confirmed_abuse`, terminal `dismissed`/`confirmed_abuse` locked against overwrite), updates conditionally, inserts `audit_logs` atomically, and rolls back safely on any error without leaking DB details.
+  - Added 3 fraud-review integrity tests to `tests/phase6_analytics_security_test.php` (invalid ID/status + audit-insert trigger failure rollback + atomic commit, two-process concurrent fraud review race, and customer/CSRF `403` enforcement).
+  - Updated `tests/phase3_auth_test.php` temporary `.env` template to include `CODE_HMAC_KEY` and `CODE_ENCRYPTION_KEY` (required by `public/index.php` since Phase 4).
+  - Reconciled `tests/TEST_PLAN.md` to distinguish executed automated tests from pending manual browser checks.
+- **Verification Performed**:
+  - `php -l` on `FraudEventModel.php`, `FraudReviewService.php`, `public/index.php`, `tests/phase6_analytics_security_test.php`, `tests/phase3_auth_test.php` and `node --check public/assets/js/truereward.js`: `0` errors.
+  - `tests/phase6_analytics_security_test.php`: `8 / 8` passed, `0` failed.
+  - `tests/phase5_enhancements_test.php`: `16 / 16` passed, `0` failed.
+  - `tests/phase4_loyalty_test.php`: `18 / 18` passed, `0` failed.
+  - `tests/phase3_auth_test.php` (on clean DB after removing leftover `p6.browser.*@test.local` test rows): `19 / 19` passed, `0` failed.
+- **Mistakes / Gaps Found**:
+  - Prior `FraudReviewService::reviewEvent()` ran `updateReviewStatus()` and `audit->record()` outside a transaction without `FOR UPDATE` or transition guards, allowing partial writes or silent overwrites.
+  - `tests/phase3_auth_test.php` initially failed HTTP checks when run without `.env` because its temporary `.env` lacked `CODE_HMAC_KEY` and `CODE_ENCRYPTION_KEY` required by `public/index.php` since Phase 4.
+  - Responsive browser viewport inspection (`375px`, `430px`, `768px`, `1366px`, `1920px`) remains Pending manual Chrome verification (DevTools remote debugging not active).
+- **Human Review & Corrections Applied**: *(Awaiting Phase 6 final review approval before starting Phase 7)*
 
 ## Phase 7 — Documentation and Final Release *(Pending)*
 

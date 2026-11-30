@@ -24,6 +24,7 @@ use App\Services\AdminAnalyticsService;
 use App\Services\BatchCodeService;
 use App\Services\ClaimService;
 use App\Services\CryptoCodeService;
+use App\Services\FraudReviewService;
 use App\Services\RewardService;
 
 if (PHP_SAPI !== 'cli') {
@@ -269,7 +270,87 @@ ENV;
         && $admAudit['status'] === 200 && str_contains($admAudit['body'], 'analytics.export')
         && $admFraud['status'] === 200 && str_contains($admFraud['body'], 'invalid_code_attempt')
     );
+
+    // 5. FraudReviewService transaction integrity: invalid ID, invalid status, audit failure rollback, and success
+    $fraudReviewSvc = new FraudReviewService($fraudModel, $audit, $pdo);
+    $evId1 = (int)$fraudRes[0]['id'];
+    $badIdRes = $fraudReviewSvc->reviewEvent(99999999, 'dismissed', $adminId, 'Missing event', $ipHash);
+    $badStatusRes = $fraudReviewSvc->reviewEvent($evId1, 'auto_ban', $adminId, 'Invalid status', $ipHash);
+
+    // Simulate audit_logs insert failure -> fraud_events update must roll back!
+    $pdo->exec("DROP TRIGGER IF EXISTS trg_p6_fail_audit");
+    $pdo->exec("CREATE TRIGGER trg_p6_fail_audit BEFORE INSERT ON audit_logs FOR EACH ROW BEGIN IF NEW.action = 'fraud.review' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Simulated audit failure'; END IF; END");
+    $auditFailRes = $fraudReviewSvc->reviewEvent($evId1, 'dismissed', $adminId, 'Should roll back', $ipHash);
+    $statusAfterRollback = (string)$fraudModel->findById($evId1)['review_status'];
+    $pdo->exec("DROP TRIGGER IF EXISTS trg_p6_fail_audit");
+
+    // Successful review updates event and creates audit record atomically
+    $okRevRes = $fraudReviewSvc->reviewEvent($evId1, 'dismissed', $adminId, 'Verified benign typo', $ipHash);
+    $statusAfterOk = (string)$fraudModel->findById($evId1)['review_status'];
+    $auditCntEv1 = (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE resource_type = 'fraud_events' AND resource_id = {$evId1} AND action = 'fraud.review'")->fetchColumn();
+
+    recordTest(
+        'FraudReviewService rejects invalid ID/status, rolls back on audit failure, and commits review+audit atomically',
+        !$badIdRes['ok'] && !$badStatusRes['ok']
+        && !$auditFailRes['ok'] && $statusAfterRollback === 'flagged'
+        && !empty($okRevRes['ok']) && $statusAfterOk === 'dismissed' && $auditCntEv1 === 1
+    );
+
+    // 6. Concurrent fraud review attempts do not silently overwrite each other
+    $fraudModel->record($custId, null, 'velocity_anomaly', 'medium', ['test' => 'concurrency'], $ipHash);
+    $evId2 = (int)$pdo->lastInsertId();
+
+    $frWorkerScript = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'tr_p6_fr_worker_' . getmypid() . '.php';
+    $frWorkerCode = <<<'PHP'
+<?php
+require $argv[1] . '/app/Core/bootstrap.php';
+$config = require $argv[1] . '/config/app.php';
+$pdo = \App\Core\Database::connect($config['db']);
+$svc = new \App\Services\FraudReviewService(new \App\Models\FraudEventModel($pdo), new \App\Models\AuditLogModel($pdo), $pdo);
+$res = $svc->reviewEvent((int)$argv[2], $argv[3], (int)$argv[4], 'Concurrent review ' . $argv[3], $argv[5]);
+echo ($res['ok'] ? 'OK' : 'ERR') . "\n";
+PHP;
+    file_put_contents($frWorkerScript, $frWorkerCode);
+
+    $fp1 = proc_open(sprintf('"%s" "%s" "%s" %d dismissed %d "%s"', PHP_BINARY, $frWorkerScript, $baseDir, $evId2, $adminId, $ipHash), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $fpipes1);
+    $fp2 = proc_open(sprintf('"%s" "%s" "%s" %d confirmed_abuse %d "%s"', PHP_BINARY, $frWorkerScript, $baseDir, $evId2, $adminId, $ipHash), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $fpipes2);
+    $fOut1 = trim((string)stream_get_contents($fpipes1[1]));
+    $fOut2 = trim((string)stream_get_contents($fpipes2[1]));
+    proc_close($fp1);
+    proc_close($fp2);
+    @unlink($frWorkerScript);
+
+    $fStates = [$fOut1, $fOut2];
+    sort($fStates);
+    $ev2FinalStatus = (string)$fraudModel->findById($evId2)['review_status'];
+    $auditCntEv2 = (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE resource_type = 'fraud_events' AND resource_id = {$evId2} AND action = 'fraud.review'")->fetchColumn();
+    recordTest(
+        'Concurrent fraud review attempts allow exactly one resolution without overwriting',
+        $fStates === ['ERR', 'OK'] && in_array($ev2FinalStatus, ['dismissed', 'confirmed_abuse'], true) && $auditCntEv2 === 1,
+        "results={$fOut1},{$fOut2}, final={$ev2FinalStatus}, audits={$auditCntEv2}"
+    );
+
+    // 7. Unauthorized customer & invalid CSRF rejected (403) on POST admin/fraud/review
+    $custFraudPost403 = httpRequest('http://127.0.0.1:8089/index.php?page=admin/fraud/review', 'POST', [
+        '_csrf_token' => extractCsrf($loginC['body']),
+        'event_id' => $evId2,
+        'review_status' => 'dismissed',
+        'resolution_notes' => 'Unauthorized attempt',
+    ], $cookieCust);
+    $badCsrfFraud403 = httpRequest('http://127.0.0.1:8089/index.php?page=admin/fraud/review', 'POST', [
+        '_csrf_token' => 'invalid-csrf-token',
+        'event_id' => $evId2,
+        'review_status' => 'dismissed',
+        'resolution_notes' => 'Bad CSRF',
+    ], $cookieAdmin);
+    recordTest(
+        'Unauthorized customer (403) and invalid CSRF (403) blocked on POST admin/fraud/review',
+        $custFraudPost403['status'] === 403 && $badCsrfFraud403['status'] === 403
+    );
 } finally {
+    if (isset($pdo) && $pdo instanceof PDO) {
+        $pdo->exec("DROP TRIGGER IF EXISTS trg_p6_fail_audit");
+    }
     if ($serverProc !== null) {
         proc_terminate($serverProc);
         proc_close($serverProc);

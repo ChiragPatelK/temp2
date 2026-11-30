@@ -39,6 +39,8 @@ try {
     if (!is_file($envFile)) {
         $testToken = bin2hex(random_bytes(16));
         $testIpKey = bin2hex(random_bytes(32));
+        $testHmacKey = bin2hex(random_bytes(32));
+        $testEncKey = bin2hex(random_bytes(32));
         $tempEnvContent = <<<ENV
 APP_NAME="TrueReward"
 APP_ENV=local
@@ -51,6 +53,9 @@ DB_USER=root
 DB_PASS=
 DB_CHARSET=utf8mb4
 APP_IP_HASH_KEY={$testIpKey}
+CODE_HMAC_KEY={$testHmacKey}
+CODE_ENCRYPTION_KEY={$testEncKey}
+CODE_KEY_VERSION=1
 SESSION_NAME=truereward_sid
 SESSION_LIFETIME_SECONDS=3600
 SESSION_COOKIE_SECURE=false
