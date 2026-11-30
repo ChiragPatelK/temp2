@@ -1,0 +1,546 @@
+/* ==========================================================================
+   TrueReward Design System (Phase 2 Frontend UI)
+   Colors:
+     Primary Green: #0F5C4D | Soft Green: #DDEBE6 | Accent Amber: #F2A93B
+     Background:    #F6F7F4 | Main Text:  #14201C | Muted Text:   #5B6B65
+     Borders:       #E3E8E4 | Danger:     #B3261E
+   Typography: Inter (400, 500, 600, 700)
+   ========================================================================== */
+
+:root {
+  --tr-primary: #0F5C4D;
+  --tr-primary-hover: #0B473B;
+  --tr-accent: #F2A93B;
+  --tr-accent-soft: #FDF3DF;
+  --tr-bg: #F6F7F4;
+  --tr-surface: #FFFFFF;
+  --tr-text: #14201C;
+  --tr-muted: #5B6B65;
+  --tr-border: #E3E8E4;
+  --tr-danger: #B3261E;
+  --tr-danger-soft: #F9E5E4;
+  --tr-soft-green: #DDEBE6;
+  --tr-radius-card: 16px;
+  --tr-radius-control: 12px;
+  --tr-control-height: 48px;
+  --tr-touch-min: 44px;
+  --tr-shadow-sm: 0 2px 10px rgba(20, 32, 28, 0.04);
+  --tr-shadow-md: 0 8px 24px rgba(20, 32, 28, 0.07);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--tr-bg);
+  color: var(--tr-text);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Accessible skip link & focus states */
+.tr-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 2000;
+  background: var(--tr-primary);
+  color: #FFFFFF;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0 0 12px 0;
+  font-weight: 600;
+  text-decoration: none;
+}
+.tr-skip-link:focus {
+  left: 0;
+}
+
+:focus-visible {
+  outline: 3px solid rgba(15, 92, 77, 0.45);
+  outline-offset: 2px;
+}
+
+/* Typography helpers */
+.text-tr-primary { color: var(--tr-primary) !important; }
+.text-tr-muted { color: var(--tr-muted) !important; }
+.text-tr-danger { color: var(--tr-danger) !important; }
+.bg-tr-soft { background-color: var(--tr-soft-green) !important; }
+.bg-tr-page { background-color: var(--tr-bg) !important; }
+
+/* Cards */
+.tr-card {
+  background-color: var(--tr-surface);
+  border: 1px solid var(--tr-border);
+  border-radius: var(--tr-radius-card);
+  box-shadow: var(--tr-shadow-sm);
+}
+
+.tr-card-soft {
+  background-color: var(--tr-soft-green);
+  border: 1px solid #C8DDD5;
+  border-radius: var(--tr-radius-card);
+}
+
+.tr-card-amber {
+  background-color: var(--tr-accent-soft);
+  border: 1px solid #EBD09B;
+  border-radius: var(--tr-radius-card);
+}
+
+/* Controls: 12px radius, ~48px primary buttons & inputs, >=44px touch targets */
+.form-control,
+.form-select {
+  border-radius: var(--tr-radius-control);
+  border: 1px solid var(--tr-border);
+  color: var(--tr-text);
+  background-color: var(--tr-surface);
+  min-height: var(--tr-control-height);
+  padding: 0.65rem 0.9rem;
+  font-size: 0.95rem;
+}
+
+.form-control-sm,
+.form-select-sm {
+  min-height: var(--tr-touch-min);
+  border-radius: var(--tr-radius-control);
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--tr-primary);
+  box-shadow: 0 0 0 0.2rem rgba(15, 92, 77, 0.18);
+}
+
+textarea.form-control {
+  min-height: 110px;
+}
+
+.btn {
+  border-radius: var(--tr-radius-control);
+  min-height: var(--tr-touch-min);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.6rem 1.1rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-tr-primary {
+  background-color: var(--tr-primary);
+  border-color: var(--tr-primary);
+  color: #FFFFFF;
+  min-height: var(--tr-control-height);
+}
+.btn-tr-primary:hover,
+.btn-tr-primary:focus {
+  background-color: var(--tr-primary-hover);
+  border-color: var(--tr-primary-hover);
+  color: #FFFFFF;
+}
+
+.btn-tr-outline {
+  background-color: #FFFFFF;
+  border: 1px solid var(--tr-border);
+  color: var(--tr-text);
+  min-height: var(--tr-control-height);
+}
+.btn-tr-outline:hover,
+.btn-tr-outline:focus {
+  background-color: var(--tr-soft-green);
+  border-color: var(--tr-primary);
+  color: var(--tr-primary);
+}
+
+.btn-tr-amber {
+  background-color: var(--tr-accent);
+  border-color: var(--tr-accent);
+  color: var(--tr-text);
+  min-height: var(--tr-control-height);
+}
+.btn-tr-amber:hover,
+.btn-tr-amber:focus {
+  background-color: #E39925;
+  border-color: #E39925;
+  color: var(--tr-text);
+}
+
+.btn-tr-danger {
+  background-color: var(--tr-danger);
+  border-color: var(--tr-danger);
+  color: #FFFFFF;
+  min-height: var(--tr-control-height);
+}
+.btn-tr-danger:hover,
+.btn-tr-danger:focus {
+  background-color: #931D16;
+  border-color: #931D16;
+  color: #FFFFFF;
+}
+
+.btn-sm {
+  min-height: var(--tr-touch-min);
+  padding: 0.4rem 0.85rem;
+  font-size: 0.85rem;
+}
+
+/* Badges & Status pills (always paired with icon + text) */
+.tr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.tr-badge-success {
+  background-color: var(--tr-soft-green);
+  color: var(--tr-primary);
+  border: 1px solid #BED7CE;
+}
+.tr-badge-warning {
+  background-color: var(--tr-accent-soft);
+  color: #7A4F04;
+  border: 1px solid #EBD09B;
+}
+.tr-badge-danger {
+  background-color: var(--tr-danger-soft);
+  color: var(--tr-danger);
+  border: 1px solid #E6B7B4;
+}
+.tr-badge-neutral {
+  background-color: #ECEFEA;
+  color: #36453F;
+  border: 1px solid var(--tr-border);
+}
+
+/* Inline SVG icon sizing */
+.tr-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.tr-icon-lg {
+  width: 24px;
+  height: 24px;
+}
+.tr-icon-xl {
+  width: 36px;
+  height: 36px;
+}
+
+/* Demo Notice Banner */
+.tr-demo-banner {
+  background-color: #14201C;
+  color: #FFFFFF;
+  font-size: 0.78rem;
+  padding: 0.35rem 0.75rem;
+}
+.tr-demo-banner a {
+  color: var(--tr-accent);
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Customer Portal Shell (Mobile-First 390px)
+   ========================================================================== */
+.tr-customer-body {
+  padding-bottom: 84px;
+}
+
+.tr-customer-container {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 1rem 1rem 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .tr-customer-container {
+    max-width: 720px;
+    padding: 1.25rem 1.5rem 2rem;
+  }
+}
+
+.tr-customer-topbar {
+  background-color: var(--tr-surface);
+  border-bottom: 1px solid var(--tr-border);
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+}
+
+.tr-customer-topbar-inner {
+  max-width: 720px;
+  margin: 0 auto;
+  min-height: 60px;
+  padding: 0.5rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.tr-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  text-decoration: none;
+  color: var(--tr-text);
+  font-weight: 700;
+  font-size: 1.05rem;
+  min-height: var(--tr-touch-min);
+}
+
+.tr-brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background-color: var(--tr-primary);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Mobile bottom navigation (Home, Scan, Rewards, Profile) */
+.tr-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background-color: var(--tr-surface);
+  border-top: 1px solid var(--tr-border);
+  z-index: 1030;
+  box-shadow: 0 -4px 16px rgba(20, 32, 28, 0.06);
+}
+
+.tr-bottom-nav-inner {
+  max-width: 480px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.tr-bottom-nav-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: 0.45rem 0.25rem;
+  text-decoration: none;
+  color: var(--tr-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  gap: 0.25rem;
+  border-top: 3px solid transparent;
+}
+.tr-bottom-nav-link:hover {
+  color: var(--tr-primary);
+}
+.tr-bottom-nav-link.active {
+  color: var(--tr-primary);
+  border-top-color: var(--tr-primary);
+  background-color: rgba(221, 235, 230, 0.35);
+}
+
+/* Progress bar */
+.tr-progress {
+  height: 10px;
+  background-color: #E8ECE9;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.tr-progress-bar {
+  background-color: var(--tr-primary);
+  border-radius: 999px;
+  height: 100%;
+}
+.tr-progress-bar-amber {
+  background-color: var(--tr-accent);
+}
+
+/* QR Scanner Frame */
+.tr-qr-frame {
+  border: 2px dashed var(--tr-primary);
+  border-radius: var(--tr-radius-card);
+  background-color: #FFFFFF;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.tr-code-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-align: center;
+  font-size: 1.05rem;
+}
+
+/* ==========================================================================
+   Admin Portal Shell (Desktop-First 1280px+, Tablet Responsive)
+   ========================================================================== */
+.tr-admin-wrapper {
+  display: flex;
+  min-height: calc(100vh - 30px);
+}
+
+.tr-admin-sidebar {
+  width: 268px;
+  background-color: var(--tr-surface);
+  border-right: 1px solid var(--tr-border);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 1.25rem 0.9rem;
+}
+
+.tr-admin-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tr-admin-topbar {
+  background-color: var(--tr-surface);
+  border-bottom: 1px solid var(--tr-border);
+  min-height: 68px;
+  padding: 0.75rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.tr-admin-content {
+  padding: 1.5rem;
+  max-width: 1440px;
+  width: 100%;
+}
+
+.tr-admin-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: var(--tr-touch-min);
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--tr-radius-control);
+  text-decoration: none;
+  color: var(--tr-text);
+  font-weight: 500;
+  font-size: 0.92rem;
+  margin-bottom: 0.2rem;
+}
+.tr-admin-nav-link:hover {
+  background-color: var(--tr-bg);
+  color: var(--tr-primary);
+}
+.tr-admin-nav-link.active {
+  background-color: var(--tr-soft-green);
+  color: var(--tr-primary);
+  font-weight: 700;
+}
+
+.tr-table-card .table {
+  margin-bottom: 0;
+  vertical-align: middle;
+}
+.tr-table-card .table thead th {
+  background-color: #F9FAF8;
+  color: var(--tr-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--tr-border);
+  padding: 0.85rem 1rem;
+  white-space: nowrap;
+}
+.tr-table-card .table tbody td {
+  padding: 0.9rem 1rem;
+  border-color: var(--tr-border);
+  font-size: 0.9rem;
+}
+
+/* Pagination */
+.pagination .page-link {
+  border-radius: 10px !important;
+  min-width: var(--tr-touch-min);
+  min-height: var(--tr-touch-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tr-text);
+  border-color: var(--tr-border);
+  margin: 0 2px;
+}
+.pagination .page-item.active .page-link {
+  background-color: var(--tr-primary);
+  border-color: var(--tr-primary);
+  color: #FFFFFF;
+}
+
+/* Print-Ready QR Sheet Styles */
+.tr-qr-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 1rem;
+}
+.tr-qr-label-card {
+  border: 1px dashed #B8C4BE;
+  border-radius: 12px;
+  padding: 1rem;
+  background-color: #FFFFFF;
+  text-align: center;
+  break-inside: avoid;
+}
+
+@media print {
+  .tr-no-print,
+  .tr-admin-sidebar,
+  .tr-admin-topbar,
+  .tr-demo-banner {
+    display: none !important;
+  }
+  .tr-admin-wrapper {
+    display: block;
+  }
+  .tr-admin-content {
+    padding: 0;
+  }
+  body {
+    background: #FFFFFF !important;
+  }
+}
+
+/* Auth centered shell */
+.tr-auth-shell {
+  min-height: calc(100vh - 30px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+}
+.tr-auth-card {
+  width: 100%;
+  max-width: 440px;
+}
