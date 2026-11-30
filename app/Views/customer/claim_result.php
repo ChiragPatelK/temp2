@@ -1,32 +1,8 @@
 <?php
-$state = $_GET['state'] ?? 'success';
-$submittedCode = $_GET['code'] ?? '7K9M-4P2Q-8X3N-6V5R-2T4W';
-$validStates = ['success', 'invalid', 'redeemed_self', 'redeemed_other', 'blocked', 'rate_limited'];
-if (!in_array($state, $validStates, true)) {
-    $state = 'invalid';
-}
+$res = $claimResult ?? ['state' => 'invalid', 'display_code' => ''];
+$state = $res['state'] ?? 'invalid';
+$submittedCode = $res['display_code'] ?? '';
 ?>
-
-<section class="mb-3">
-  <div class="d-flex flex-wrap gap-2 mb-3" role="navigation" aria-label="Preview different claim result states">
-    <?php
-    $stateTabs = [
-        'success'        => 'Success',
-        'invalid'        => 'Invalid',
-        'redeemed_self'  => 'Redeemed (Own)',
-        'redeemed_other' => 'Redeemed (Other)',
-        'blocked'        => 'Inactive / Blocked',
-        'rate_limited'   => 'Too Many Attempts',
-    ];
-    foreach ($stateTabs as $k => $lbl):
-    ?>
-      <a href="<?= e(tr_url('customer/claim-result', ['state' => $k])) ?>"
-         class="btn btn-sm <?= $state === $k ? 'btn-tr-primary' : 'btn-tr-outline' ?>">
-        <?= e($lbl) ?>
-      </a>
-    <?php endforeach; ?>
-  </div>
-</section>
 
 <?php if ($state === 'success'): ?>
 <section class="tr-card p-4 mb-3" role="status">
@@ -35,27 +11,29 @@ if (!in_array($state, $validStates, true)) {
       <?= tr_icon('check-circle', 'tr-icon-xl') ?>
     </div>
     <h1 class="h4 fw-bold mb-1">Valid Factory-Issued Code Claimed</h1>
-    <p class="small text-tr-muted mb-0">Points have been added to your preview wallet.</p>
+    <p class="small text-tr-muted mb-0">Points have been added to your wallet.</p>
   </div>
 
   <div class="tr-card-soft p-3 mb-3">
     <div class="small text-tr-muted">Product Verified</div>
-    <div class="fw-bold">PureRoast Heritage Coffee 250g</div>
-    <div class="small text-tr-muted">SKU: TR-BEV-001 &middot; Batch: BATCH-2026-11-COF01</div>
+    <div class="fw-bold"><?= e($res['product_name'] ?? 'Product') ?></div>
+    <div class="small text-tr-muted">SKU: <?= e($res['sku'] ?? '') ?> &middot; Batch: <?= e($res['batch_code'] ?? '') ?></div>
   </div>
 
   <div class="border rounded-3 p-3 mb-3" style="border-color: var(--tr-border) !important;">
     <div class="d-flex justify-content-between small mb-2">
       <span class="text-tr-muted">Base Product Points</span>
-      <span class="fw-semibold">+100 pts</span>
+      <span class="fw-semibold">+<?= e(number_format((int)($res['base_points'] ?? 0))) ?> pts</span>
     </div>
+    <?php if ((int)($res['bonus_points'] ?? 0) > 0): ?>
     <div class="d-flex justify-content-between small mb-2">
-      <span class="text-tr-muted">Campaign Bonus (Winter Warmth 2x)</span>
-      <span class="fw-semibold text-tr-primary">+100 pts</span>
+      <span class="text-tr-muted">Campaign Bonus (<?= e($res['campaign_name'] ?? 'Active Campaign') ?>)</span>
+      <span class="fw-semibold text-tr-primary">+<?= e(number_format((int)$res['bonus_points'])) ?> pts</span>
     </div>
+    <?php endif; ?>
     <div class="d-flex justify-content-between border-top pt-2 fw-bold">
-      <span>Updated Balance (Sample)</span>
-      <span class="text-tr-primary">620 pts</span>
+      <span>Updated Balance</span>
+      <span class="text-tr-primary"><?= e(number_format((int)($res['updated_balance'] ?? 0))) ?> pts</span>
     </div>
   </div>
 
@@ -102,7 +80,7 @@ if (!in_array($state, $validStates, true)) {
     <span class="tr-badge tr-badge-warning mb-2"><?= tr_icon('check', 'tr-icon') ?><span>Previously Claimed</span></span>
   </div>
   <p class="small text-tr-muted text-center mb-3">
-    Each packaging code can only be claimed once. Your account already claimed this code on <strong>November 18, 2026</strong>.
+    Each packaging code can only be claimed once. Your account already claimed this code<?= !empty($res['claimed_at']) ? ' on <strong>' . e($res['claimed_at']) . '</strong>' : '' ?>.
   </p>
   <div class="d-grid gap-2">
     <a href="<?= e(tr_url('customer/wallet')) ?>" class="btn btn-tr-primary">View Points Wallet</a>
@@ -128,7 +106,7 @@ if (!in_array($state, $validStates, true)) {
   </div>
 </section>
 
-<?php elseif ($state === 'blocked'): ?>
+<?php elseif ($state === 'blocked' || $state === 'inactive'): ?>
 <section class="tr-card p-4 mb-3" role="alert">
   <div class="text-center mb-3">
     <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2" style="width: 56px; height: 56px; background-color: var(--tr-danger-soft); color: var(--tr-danger);">

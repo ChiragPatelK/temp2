@@ -1,11 +1,13 @@
 <?php
 /**
- * TrueReward Central Front Controller (Phase 3: Backend Foundation & Authentication).
+ * TrueReward Central Front Controller (Phase 4: Core Loyalty Functionality).
  */
 declare(strict_types=1);
 
+use App\Controllers\Admin\AdminLoyaltyController;
 use App\Controllers\Admin\AdminPortalController;
 use App\Controllers\AuthController;
+use App\Controllers\Customer\CustomerLoyaltyController;
 use App\Controllers\Customer\CustomerPortalController;
 use App\Core\Database;
 use App\Core\Request;
@@ -17,14 +19,33 @@ use App\Middleware\CsrfMiddleware;
 use App\Middleware\GuestMiddleware;
 use App\Middleware\RoleMiddleware;
 use App\Models\AuditLogModel;
+use App\Models\BatchModel;
+use App\Models\ClaimModel;
+use App\Models\FraudEventModel;
+use App\Models\LedgerModel;
+use App\Models\ProductCodeModel;
+use App\Models\ProductModel;
 use App\Models\RateLimitModel;
+use App\Models\RedemptionModel;
+use App\Models\RewardModel;
 use App\Models\UserModel;
 use App\Services\AuthService;
+use App\Services\BatchCodeService;
+use App\Services\ClaimService;
+use App\Services\CryptoCodeService;
+use App\Services\LedgerService;
+use App\Services\QrCodeSvgService;
+use App\Services\RewardService;
 
 $config = require dirname(__DIR__) . '/app/Core/bootstrap.php';
 
 try {
     Request::assertValidIpHashKey((string)($config['app']['ip_hash_key'] ?? ''));
+    $cryptoService = new CryptoCodeService(
+        (string)($config['crypto']['code_hmac_key'] ?? ''),
+        (string)($config['crypto']['code_encryption_key'] ?? ''),
+        (int)($config['crypto']['code_key_version'] ?? 1)
+    );
     Session::start($config['session']);
 } catch (\RuntimeException $e) {
     error_log('[TrueReward Config] Startup configuration check failed: ' . $e->getMessage());
@@ -43,19 +64,31 @@ try {
     exit;
 }
 
+// Models
 $users = new UserModel($pdo);
 $rateLimits = new RateLimitModel($pdo);
 $audit = new AuditLogModel($pdo);
+$products = new ProductModel($pdo);
+$batches = new BatchModel($pdo);
+$productCodes = new ProductCodeModel($pdo);
+$claims = new ClaimModel($pdo);
+$ledger = new LedgerModel($pdo);
+$rewards = new RewardModel($pdo);
+$redemptions = new RedemptionModel($pdo);
+$fraudEvents = new FraudEventModel($pdo);
 
-$authService = new AuthService(
-    $users,
-    $rateLimits,
-    $audit,
-    $config['security'],
-    $config['app']['ip_hash_key']
-);
+// Services
+$authService = new AuthService($users, $rateLimits, $audit, $config['security'], $config['app']['ip_hash_key']);
+$ledgerService = new LedgerService($ledger);
+$batchCodeService = new BatchCodeService($pdo, $batches, $productCodes, $cryptoService, $audit);
+$qrSvgService = new QrCodeSvgService();
+$claimService = new ClaimService($pdo, $productCodes, $claims, $ledger, $rateLimits, $fraudEvents, $cryptoService, $config['security']);
+$rewardService = new RewardService($pdo, $rewards, $redemptions, $ledger, $audit);
 
+// Controllers
 $authController = new AuthController($authService, $config['session']);
+$customerLoyalty = new CustomerLoyaltyController($claimService, $ledgerService, $rewardService, $rewards, $redemptions);
+$adminLoyalty = new AdminLoyaltyController($products, $batches, $productCodes, $rewards, $redemptions, $batchCodeService, $qrSvgService, $rewardService, $audit);
 $customerPortal = new CustomerPortalController();
 $adminPortal = new AdminPortalController();
 
@@ -88,22 +121,28 @@ $router->post('auth/logout', [$authController, 'logout'], [CsrfMiddleware::verif
 
 // Protected Customer Portal Routes (Role: customer)
 $customerGuards = [AuthMiddleware::handle('auth/login'), RoleMiddleware::requireRole('customer', $audit)];
-$customerPages = [
-    'customer/dashboard'         => ['view' => 'customer/dashboard.php',         'nav' => 'home',    'title' => 'Home Dashboard'],
-    'customer/scan'              => ['view' => 'customer/scan.php',              'nav' => 'scan',    'title' => 'Scan Product QR', 'qr' => true],
-    'customer/claim-manual'      => ['view' => 'customer/claim_manual.php',      'nav' => 'scan',    'title' => 'Enter Product Code'],
-    'customer/claim-result'      => ['view' => 'customer/claim_result.php',      'nav' => 'scan',    'title' => 'Code Verification Result'],
-    'customer/wallet'            => ['view' => 'customer/wallet.php',            'nav' => 'profile', 'title' => 'Points Wallet'],
-    'customer/rewards'           => ['view' => 'customer/rewards.php',           'nav' => 'rewards', 'title' => 'Rewards Catalogue'],
-    'customer/reward-redeem'     => ['view' => 'customer/reward_redeem.php',     'nav' => 'rewards', 'title' => 'Confirm Redemption'],
-    'customer/redemptions'       => ['view' => 'customer/redemptions.php',       'nav' => 'rewards', 'title' => 'Redemption Tracking'],
+$customerPostGuards = [CsrfMiddleware::verify(), AuthMiddleware::handle('auth/login'), RoleMiddleware::requireRole('customer', $audit)];
+
+$router->get('customer/dashboard',     [$customerLoyalty, 'dashboard'],         $customerGuards);
+$router->get('customer/scan',          [$customerLoyalty, 'showScan'],          $customerGuards);
+$router->get('customer/claim-manual',  [$customerLoyalty, 'showManualClaim'],   $customerGuards);
+$router->post('customer/claims',       [$customerLoyalty, 'submitClaim'],       $customerPostGuards);
+$router->get('customer/claim-result',  [$customerLoyalty, 'showClaimResult'],   $customerGuards);
+$router->get('customer/wallet',        [$customerLoyalty, 'wallet'],            $customerGuards);
+$router->get('customer/rewards',       [$customerLoyalty, 'rewards'],           $customerGuards);
+$router->get('customer/reward-redeem', [$customerLoyalty, 'showRewardPreview'], $customerGuards);
+$router->post('customer/redemptions',  [$customerLoyalty, 'submitRedemption'],  $customerPostGuards);
+$router->get('customer/redemptions',   [$customerLoyalty, 'redemptions'],       $customerGuards);
+
+// Remaining Phase 5-6 Customer screens (still sample data)
+$customerSamplePages = [
     'customer/campaigns'         => ['view' => 'customer/campaigns.php',         'nav' => 'home',    'title' => 'Bonus Campaigns'],
     'customer/tiers'             => ['view' => 'customer/tiers.php',             'nav' => 'profile', 'title' => 'Membership Levels'],
     'customer/badges-challenges' => ['view' => 'customer/badges_challenges.php', 'nav' => 'profile', 'title' => 'Badges & Challenges'],
     'customer/feedback'          => ['view' => 'customer/feedback.php',          'nav' => 'profile', 'title' => 'Product Feedback'],
     'customer/profile'           => ['view' => 'customer/profile.php',           'nav' => 'profile', 'title' => 'Profile & Settings'],
 ];
-foreach ($customerPages as $pageKey => $meta) {
+foreach ($customerSamplePages as $pageKey => $meta) {
     $router->get($pageKey, static function (Request $req) use ($customerPortal, $meta): void {
         $customerPortal->show($req, $meta['view'], $meta);
     }, $customerGuards);
@@ -111,21 +150,33 @@ foreach ($customerPages as $pageKey => $meta) {
 
 // Protected Admin Portal Routes (Role: admin)
 $adminGuards = [AuthMiddleware::handle('admin/login'), RoleMiddleware::requireRole('admin', $audit)];
-$adminPages = [
-    'admin/dashboard'    => ['view' => 'admin/dashboard.php',    'nav' => 'dashboard', 'title' => 'Admin Dashboard', 'subtitle' => 'Loyalty operations, batch code velocity & suspicious activity overview', 'charts' => true],
-    'admin/products'     => ['view' => 'admin/products.php',     'nav' => 'products',  'title' => 'Products Management', 'subtitle' => 'Configure factory-manufactured SKUs and base claim points'],
-    'admin/batches'      => ['view' => 'admin/batches.php',      'nav' => 'products',  'title' => 'Product Batches Management', 'subtitle' => 'Track factory production runs, expiry dates, and recalls'],
-    'admin/codes'        => ['view' => 'admin/codes.php',        'nav' => 'codes',     'title' => 'Product-Code Generation & Management', 'subtitle' => 'HMAC-SHA-256 lookup + AES-256-GCM recoverable packaging codes'],
-    'admin/codes-export' => ['view' => 'admin/codes_export.php', 'nav' => 'codes',     'title' => 'CSV Export & Print QR Sheet', 'subtitle' => 'Audited factory printing and label export interface'],
-    'admin/rewards'      => ['view' => 'admin/rewards.php',      'nav' => 'rewards',   'title' => 'Rewards Management', 'subtitle' => 'Manage reward inventory, points costs, and tier eligibility'],
-    'admin/redemptions'  => ['view' => 'admin/redemptions.php',  'nav' => 'rewards',   'title' => 'Reward Redemption Management', 'subtitle' => 'Review pending requests, fulfill approved rewards, or issue refunds'],
-    'admin/campaigns'    => ['view' => 'admin/campaigns.php',    'nav' => 'campaigns', 'title' => 'Campaign Management', 'subtitle' => 'Configure smart bonus windows and targeted SKUs'],
-    'admin/customers'    => ['view' => 'admin/customers.php',    'nav' => 'customers', 'title' => 'Customer Management', 'subtitle' => 'Inspect customer balances, tiers, and account statuses'],
-    'admin/fraud'        => ['view' => 'admin/fraud.php',        'nav' => 'fraud',     'title' => 'Fraud Monitoring & Review Queue', 'subtitle' => 'Review flagged anomalies without automated bans'],
-    'admin/feedback'     => ['view' => 'admin/feedback.php',     'nav' => 'feedback',  'title' => 'Feedback & Reviews Management', 'subtitle' => 'Moderate verified-claim customer product reviews'],
-    'admin/audit-log'    => ['view' => 'admin/audit_log.php',    'nav' => 'audit',     'title' => 'Audit Log', 'subtitle' => 'Immutable security, export, reprint, and administrative trail'],
+$adminPostGuards = [CsrfMiddleware::verify(), AuthMiddleware::handle('admin/login'), RoleMiddleware::requireRole('admin', $audit)];
+
+$router->get('admin/products',       [$adminLoyalty, 'products'],              $adminGuards);
+$router->post('admin/products/save', [$adminLoyalty, 'saveProduct'],           $adminPostGuards);
+$router->get('admin/batches',        [$adminLoyalty, 'batches'],               $adminGuards);
+$router->post('admin/batches/create',[$adminLoyalty, 'createBatch'],           $adminPostGuards);
+$router->post('admin/batches/status',[$adminLoyalty, 'updateBatchStatus'],     $adminPostGuards);
+$router->get('admin/codes',          [$adminLoyalty, 'codes'],                 $adminGuards);
+$router->post('admin/codes/generate',[$adminLoyalty, 'generateCodes'],         $adminPostGuards);
+$router->post('admin/codes/block',   [$adminLoyalty, 'toggleCodeBlock'],       $adminPostGuards);
+$router->get('admin/codes-export',   [$adminLoyalty, 'codesExport'],           $adminGuards);
+$router->post('admin/codes-export',  [$adminLoyalty, 'handleExportOrReprint'], $adminPostGuards);
+$router->get('admin/rewards',        [$adminLoyalty, 'rewards'],               $adminGuards);
+$router->post('admin/rewards/save',  [$adminLoyalty, 'saveReward'],            $adminPostGuards);
+$router->get('admin/redemptions',    [$adminLoyalty, 'redemptions'],           $adminGuards);
+$router->post('admin/redemptions/status', [$adminLoyalty, 'transitionRedemption'], $adminPostGuards);
+
+// Remaining Phase 5-6 Admin screens (still sample data)
+$adminSamplePages = [
+    'admin/dashboard' => ['view' => 'admin/dashboard.php', 'nav' => 'dashboard', 'title' => 'Admin Dashboard', 'subtitle' => 'Loyalty operations, batch code velocity & suspicious activity overview', 'charts' => true],
+    'admin/campaigns' => ['view' => 'admin/campaigns.php', 'nav' => 'campaigns', 'title' => 'Campaign Management', 'subtitle' => 'Configure smart bonus windows and targeted SKUs'],
+    'admin/customers' => ['view' => 'admin/customers.php', 'nav' => 'customers', 'title' => 'Customer Management', 'subtitle' => 'Inspect customer balances, tiers, and account statuses'],
+    'admin/fraud'     => ['view' => 'admin/fraud.php',     'nav' => 'fraud',     'title' => 'Fraud Monitoring & Review Queue', 'subtitle' => 'Review flagged anomalies without automated bans'],
+    'admin/feedback'  => ['view' => 'admin/feedback.php',  'nav' => 'feedback',  'title' => 'Feedback & Reviews Management', 'subtitle' => 'Moderate verified-claim customer product reviews'],
+    'admin/audit-log' => ['view' => 'admin/audit_log.php', 'nav' => 'audit',     'title' => 'Audit Log', 'subtitle' => 'Immutable security, export, reprint, and administrative trail'],
 ];
-foreach ($adminPages as $pageKey => $meta) {
+foreach ($adminSamplePages as $pageKey => $meta) {
     $router->get($pageKey, static function (Request $req) use ($adminPortal, $meta): void {
         $adminPortal->show($req, $meta['view'], $meta);
     }, $adminGuards);

@@ -13,24 +13,26 @@
   <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
     <div>
       <h2 class="h6 fw-bold mb-1">Generate Cryptographic Batch Codes</h2>
-      <p class="small text-tr-muted mb-0">Codes are generated via <code>random_bytes()</code> (100-bit entropy), indexed via <code>HMAC-SHA-256</code>, and encrypted via <code>AES-256-GCM</code>. Plaintext codes are never stored in the database or logs.</p>
+      <p class="small text-tr-muted mb-0">Codes are generated via <code>random_int()</code> (100-bit CSPRNG entropy), indexed via <code>HMAC-SHA-256</code>, and encrypted via <code>AES-256-GCM</code>. Plaintext codes are never stored in the database or logs.</p>
     </div>
-    <span class="tr-badge tr-badge-success"><?= tr_icon('lock', 'tr-icon') ?><span>Key Version 1</span></span>
+    <span class="tr-badge tr-badge-success"><?= tr_icon('lock', 'tr-icon') ?><span>AES-256-GCM</span></span>
   </div>
 
-  <form class="row g-3 align-items-end" data-tr-demo-form data-tr-demo-message="Code generation form validated (actual CSPRNG/AES-256-GCM batch generation runs in Phase 4)." novalidate>
+  <form method="post" action="index.php?page=admin/codes/generate" class="row g-3 align-items-end" data-tr-validate-form novalidate>
+    <?= tr_csrf_field() ?>
     <div class="col-12 col-md-5">
-      <label for="gen-batch" class="form-label small fw-semibold">Target Production Batch</label>
-      <select id="gen-batch" class="form-select" required>
-        <?php foreach ($data['batches'] as $b): if ($b['status'] !== 'active') continue; ?>
-          <option value="<?= e($b['id']) ?>"><?= e($b['batch_code'] . ' (' . $b['sku'] . ')') ?></option>
+      <label for="gen-batch" class="form-label small fw-semibold">Active Production Batch</label>
+      <select name="batch_id" id="gen-batch" class="form-select" required>
+        <?php foreach ($activeBatches as $b): ?>
+          <option value="<?= e($b['id']) ?>" <?= ((int)$selectedBatchId === (int)$b['id']) ? 'selected' : '' ?>>
+            <?= e($b['batch_code'] . ' (' . $b['product_sku'] . ')') ?>
+          </option>
         <?php endforeach; ?>
       </select>
     </div>
     <div class="col-12 col-sm-6 col-md-3">
       <label for="gen-qty" class="form-label small fw-semibold">Quantity to Generate</label>
-      <input type="number" id="gen-qty" class="form-control" min="1" max="5000" value="100" required>
-      <div class="invalid-feedback">Enter between 1 and 5000 codes.</div>
+      <input type="number" name="quantity" id="gen-qty" class="form-control" min="1" max="1000" value="10" required>
     </div>
     <div class="col-12 col-sm-6 col-md-4">
       <button type="submit" class="btn btn-tr-primary w-100">
@@ -78,45 +80,38 @@
         </tr>
       </thead>
       <tbody>
-        <?php foreach ($data['codes'] as $c): ?>
+        <?php foreach ($codes as $c): ?>
         <tr data-tr-row data-tr-status="<?= e($c['status']) ?>">
-          <td><code><?= e($c['serial']) ?></code></td>
+          <td><code><?= e($c['serial_number']) ?></code></td>
           <td><div class="small fw-semibold"><?= e($c['batch_code']) ?></div><div class="small text-tr-muted"><?= e($c['sku']) ?></div></td>
-          <td><code><?= e($c['hmac_prefix']) ?></code></td>
+          <td><code><?= e(substr($c['code_hmac'], 0, 12) . '...') ?></code></td>
           <td><?= e($c['print_count']) ?></td>
-          <td class="small text-tr-muted"><?= e($c['last_printed']) ?></td>
+          <td class="small text-tr-muted"><?= e($c['last_printed_at'] ?: 'Never') ?></td>
           <td><?= tr_status_badge($c['status']) ?></td>
           <td class="text-end text-nowrap">
-            <a href="<?= e(tr_url('admin/codes-export')) ?>" class="btn btn-tr-outline btn-sm">Reprint</a>
+            <a href="<?= e(tr_url('admin/codes-export', ['batch_id' => $c['batch_id']])) ?>" class="btn btn-tr-outline btn-sm">Reprint</a>
             <?php if ($c['status'] === 'generated' || $c['status'] === 'printed'): ?>
-              <button type="button" class="btn btn-tr-danger btn-sm" data-bs-toggle="modal" data-bs-target="#blockCodeModal">Block</button>
+              <form method="post" action="index.php?page=admin/codes/block" class="d-inline">
+                <?= tr_csrf_field() ?>
+                <input type="hidden" name="code_id" value="<?= e($c['id']) ?>">
+                <input type="hidden" name="action_mode" value="block">
+                <button type="submit" class="btn btn-tr-danger btn-sm">Block</button>
+              </form>
+            <?php elseif ($c['status'] === 'blocked'): ?>
+              <form method="post" action="index.php?page=admin/codes/block" class="d-inline">
+                <?= tr_csrf_field() ?>
+                <input type="hidden" name="code_id" value="<?= e($c['id']) ?>">
+                <input type="hidden" name="action_mode" value="unblock">
+                <button type="submit" class="btn btn-tr-outline btn-sm">Unblock</button>
+              </form>
             <?php endif; ?>
           </td>
         </tr>
         <?php endforeach; ?>
         <tr data-tr-empty-row class="d-none">
-          <td colspan="7" class="text-center py-4 text-tr-muted">No product codes match this filter.</td>
+          <td colspan="7" class="text-center py-4 text-tr-muted">No product codes found. Generate codes for an active batch above.</td>
         </tr>
       </tbody>
     </table>
   </div>
 </section>
-
-<!-- Block Code Modal -->
-<div class="modal fade" id="blockCodeModal" tabindex="-1" aria-labelledby="blockCodeModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content" style="border-radius: 16px;">
-      <div class="modal-header">
-        <h2 class="modal-title h5 fw-bold text-tr-danger" id="blockCodeModalLabel">Block Product Code</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body small text-tr-muted">
-        Blocking a code prevents any future claims and logs <code>code.block</code> in <code>audit_logs</code> (recording only the serial number, never plaintext code values).
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-tr-outline btn-sm" data-bs-dismiss="modal">Cancel</button>
-        <button type="button" class="btn btn-tr-danger btn-sm" data-bs-dismiss="modal">Confirm Block Preview</button>
-      </div>
-    </div>
-  </div>
-</div>

@@ -136,26 +136,15 @@
     var form = qs('#manual-claim-form');
     if (form) {
       form.addEventListener('submit', function (event) {
-        event.preventDefault();
         var raw = input.value.replace(/-/g, '').trim();
         if (raw.length !== 20) {
+          event.preventDefault();
           input.setCustomValidity('Enter all 20 characters of your packaging code.');
           form.classList.add('was-validated');
           input.focus();
           return;
         }
         input.setCustomValidity('');
-        // Route to corresponding demo claim-result state
-        var stateMap = {
-          '7K9M4P2Q8X3N6V5R2T4W': 'success',
-          '9A2B3C4D5E6F7G8H9J2K': 'redeemed_self',
-          '4M5N6P7Q8R9S2T3U4V5W': 'redeemed_other',
-          '3X4Y5Z6A7B8C9D2E3F4G': 'blocked',
-          '8H9J2K3L4M5N6P7Q8R9S': 'rate_limited'
-        };
-        var state = stateMap[raw] || 'invalid';
-        var baseUrl = form.getAttribute('data-tr-result-url') || '?page=customer/claim-result';
-        window.location.href = baseUrl + '&state=' + encodeURIComponent(state) + '&code=' + encodeURIComponent(input.value);
       });
     }
   }
@@ -198,8 +187,19 @@
               if (html5Scanner) {
                 html5Scanner.stop().catch(function () {});
               }
-              var baseUrl = scannerBox.getAttribute('data-tr-result-url') || '?page=customer/claim-result';
-              window.location.href = baseUrl + '&state=success&code=' + encodeURIComponent(decodedText);
+              var qrForm = qs('#qr-claim-form');
+              var qrCodeInput = qs('#qr-claim-code');
+              if (qrForm && qrCodeInput) {
+                qrCodeInput.value = decodedText;
+                qrForm.submit();
+                return;
+              }
+              var manualInput = qs('#manual-product-code');
+              var manualForm = qs('#manual-claim-form');
+              if (manualInput && manualForm) {
+                manualInput.value = formatProductCode(decodedText);
+                manualForm.submit();
+              }
             },
             function () {
               // Ignore per-frame decode misses

@@ -1,10 +1,21 @@
 <?php
 $customer = $data['customer'];
 $tier = $customer['tier'];
-$available = $customer['available_points'];
+$available = (int)$customer['available_points'];
+
+$sourceRewards = isset($liveRewards) ? array_map(static function ($r) {
+    return [
+        'id'          => (int)$r['id'],
+        'name'        => $r['name'],
+        'cost'        => (int)$r['points_cost'],
+        'stock'       => (int)$r['stock_quantity'],
+        'min_tier_id' => (int)($r['effective_min_tier_id'] ?? $r['min_tier_id'] ?? 1),
+        'status'      => !empty($r['is_active']) ? 'active' : 'inactive',
+    ];
+}, $liveRewards) : $data['rewards'];
 
 // Eligible rewards: active, in stock, and tier-eligible
-$eligibleRewards = array_values(array_filter($data['rewards'], static function ($r) use ($tier) {
+$eligibleRewards = array_values(array_filter($sourceRewards, static function ($r) use ($tier) {
     return $r['status'] === 'active'
         && $r['stock'] > 0
         && $r['min_tier_id'] <= $tier['id'];
@@ -196,17 +207,35 @@ $closestRewards = $hasAffordable
     <h2 id="recent-heading" class="h6 fw-bold mb-0">Recent Activity</h2>
     <a href="<?= e(tr_url('customer/wallet')) ?>" class="small fw-semibold text-tr-primary text-decoration-none">Full ledger</a>
   </div>
-  <div class="list-group list-group-flush">
-    <?php foreach (array_slice($data['ledger'], 0, 3) as $entry): ?>
-    <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
-      <div class="min-w-0">
-        <div class="small fw-semibold text-truncate"><?= e($entry['label']) ?></div>
-        <div class="small text-tr-muted text-truncate"><?= e($entry['description']) ?></div>
+  <?php
+  $typeLabels = [
+      'claim_credit'      => 'Product Claim',
+      'campaign_bonus'    => 'Campaign Bonus',
+      'redemption_debit'  => 'Reward Redemption',
+      'redemption_refund' => 'Redemption Refund',
+      'claim_reversal'    => 'Claim Reversal',
+      'admin_adjustment'  => 'Admin Adjustment',
+  ];
+  $activityRows = isset($recentLedger) ? $recentLedger : array_slice($data['ledger'], 0, 3);
+  ?>
+  <?php if (empty($activityRows)): ?>
+    <div class="small text-tr-muted py-2">No points activity yet. Scan or enter a product code to earn points.</div>
+  <?php else: ?>
+    <div class="list-group list-group-flush">
+      <?php foreach ($activityRows as $entry):
+        $delta = (int)($entry['points_delta'] ?? $entry['delta'] ?? 0);
+        $label = isset($entry['entry_type']) ? ($typeLabels[$entry['entry_type']] ?? ucfirst(str_replace('_', ' ', $entry['entry_type']))) : ($entry['label'] ?? 'Activity');
+      ?>
+      <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+        <div class="min-w-0">
+          <div class="small fw-semibold text-truncate"><?= e($label) ?></div>
+          <div class="small text-tr-muted text-truncate"><?= e($entry['description'] ?? '') ?></div>
+        </div>
+        <div class="fw-bold small text-nowrap <?= $delta > 0 ? 'text-tr-primary' : 'text-tr-danger' ?>">
+          <?= $delta > 0 ? '+' : '' ?><?= e($delta) ?> pts
+        </div>
       </div>
-      <div class="fw-bold small text-nowrap <?= $entry['delta'] > 0 ? 'text-tr-primary' : 'text-tr-danger' ?>">
-        <?= $entry['delta'] > 0 ? '+' : '' ?><?= e($entry['delta']) ?> pts
-      </div>
+      <?php endforeach; ?>
     </div>
-    <?php endforeach; ?>
-  </div>
+  <?php endif; ?>
 </section>

@@ -187,11 +187,26 @@ For every phase or significant task, append an entry using the structure below:
 - **Mistakes / Gaps Found (Prior Draft)**:
   - Prior `scripts/setup_admin.php` fell back to prompting visibly (`input will be visible`) if hidden input failed, and `@system('stty -echo')` did not check whether `stty` succeeded.
   - Interactive PowerShell TTY prompt remains statically reviewed; automated tests exercised non-TTY refusal, `--password` rejection, `--password-stdin`, and concurrent execution.
-- **Human Review & Corrections Applied**: *(Awaiting Phase 3 approval before Phase 4)*
+- **Human Review & Corrections Applied**: Approved by human reviewer; Phase 4 started.
 
-## Phase 4 — Core Loyalty Functionality *(Pending)*
+## Phase 4 — Core Loyalty Functionality *(Completed — Awaiting Review)*
 
-- *To be recorded when Phase 4 begins.*
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Implemented Phase 4 core loyalty functionality only (admin products & batches CRUD, CSPRNG + HMAC-SHA-256 + AES-256-GCM code generation, pure-PHP QR SVG rendering, audited CSV export & reprinting, customer QR & manual claims with concurrency row locks & rate limits, authoritative `points_ledger`, and stock-safe rewards/redemptions).
+- **AI Output Summary**:
+  - Updated `config/app.php` and `public/index.php` with `CODE_HMAC_KEY` / `CODE_ENCRYPTION_KEY` validation (fails safely with HTTP 500 Configuration Error if missing/placeholder) and wired all Phase 4 GET/POST routes with `AuthMiddleware`, `RoleMiddleware`, and `CsrfMiddleware`.
+  - Added models: `ProductModel`, `BatchModel`, `ProductCodeModel`, `ClaimModel`, `LedgerModel`, `RewardModel`, `RedemptionModel`, and `FraudEventModel`.
+  - Added services: `CryptoCodeService`, `QrCodeSvgService` (ISO/IEC 18004 pure-PHP SVG generator, no `gd` dependency), `BatchCodeService`, `ClaimService`, `LedgerService`, and `RewardService`.
+  - Added controllers: `AdminLoyaltyController` and `CustomerLoyaltyController`.
+  - Wired Admin views (`products`, `batches`, `codes`, `codes_export`, `rewards`, `redemptions`), Customer views (`dashboard`, `scan`, `claim_manual`, `claim_result`, `wallet`, `rewards`, `reward_redeem`, `redemptions`), `customer_layout.php`, and `public/assets/js/truereward.js` (`initManualCodeInput` & `initQrScanner` submitting real `POST` forms).
+  - Created `tests/phase4_loyalty_test.php`.
+- **Verification Performed**:
+  - `php -l` syntax check across all PHP files in `app/`, `config/`, `public/`, and `scripts/` (`0` syntax errors) and `node --check public/assets/js/truereward.js` (`0` errors).
+  - Executed `tests/phase4_loyalty_test.php` against XAMPP MariaDB `10.4.32` and live PHP HTTP server (`127.0.0.1:8089`): `12 / 12` passed, `0` failed (missing/placeholder crypto keys rejection, product/batch CRUD, CSPRNG + HMAC + AES-256-GCM code generation/export/reprint/QR SVG with zero plaintext in `audit_logs`, HTTP login + `403` RBAC, HTTP valid claim with base + campaign bonus points, claim edge cases `redeemed_self`/`redeemed_other`/`invalid`/`inactive`/`recalled`/`blocked`, true two-worker concurrent claim race, claim rate-limit cooldown, read-only reward preview + insufficient-points rejection, true two-worker concurrent `stock_quantity = 1` redemption race, and `Pending -> Approved -> Fulfilled` + `Cancelled` refund).
+- **Mistakes / Gaps Found**:
+  - Initial `tests/phase4_loyalty_test.php` draft referenced mismatched column/method names (`UserModel::create`, `rate_limits`, `audit_logs.metadata`, `campaigns.multiplier`, `csrf_token`) which were caught on first test runs and corrected.
+  - Physical camera QR scanning in `html5-qrcode` was not exercised in the automated CLI suite; the `POST index.php?page=customer/claims` endpoint and JS form submission wiring were verified.
+- **Human Review & Corrections Applied**: *(Awaiting Phase 4 review and approval before starting Phase 5)*
 
 ## Phase 5 — Eight Approved Enhancements Plus Four Additional Enhancements *(Pending)*
 

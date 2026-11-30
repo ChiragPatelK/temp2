@@ -1,8 +1,8 @@
 <?php
 $customer = $data['customer'];
-$available = $customer['available_points'];
-$tierId = $customer['tier']['id'];
-$recommended = array_values(array_filter($data['rewards'], static fn($r) => !empty($r['recommended']) && $r['stock'] > 0));
+$available = (int)$customer['available_points'];
+$tierId = (int)$customer['tier']['id'];
+$rewardsList = $liveRewards ?? [];
 ?>
 
 <section class="d-flex justify-content-between align-items-center mb-3">
@@ -11,30 +11,6 @@ $recommended = array_values(array_filter($data['rewards'], static fn($r) => !emp
     <p class="small text-tr-muted mb-0">Available to spend: <strong class="text-tr-primary"><?= e(number_format($available)) ?> pts</strong></p>
   </div>
   <a href="<?= e(tr_url('customer/redemptions')) ?>" class="btn btn-tr-outline btn-sm">My Redemptions</a>
-</section>
-
-<!-- Rule-Based Personalized Recommendations (Enhancement 7) -->
-<section class="mb-3" aria-labelledby="rec-heading">
-  <h2 id="rec-heading" class="h6 fw-bold mb-2">Recommended For You</h2>
-  <p class="small text-tr-muted mb-2">Rule-based match from your Beverages &amp; Personal Care claims and current tier.</p>
-  <?php foreach ($recommended as $rw):
-    $affordable = $available >= $rw['cost'] && $tierId >= $rw['min_tier_id'];
-  ?>
-  <article class="tr-card-soft p-3 mb-2">
-    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-      <div>
-        <span class="tr-badge tr-badge-success mb-1"><?= tr_icon('star', 'tr-icon') ?><span>Recommended</span></span>
-        <h3 class="h6 fw-bold mb-0"><?= e($rw['name']) ?></h3>
-        <div class="small text-tr-muted"><?= e($rw['category']) ?> &middot; <?= e($rw['stock']) ?> in stock</div>
-      </div>
-      <div class="text-end fw-bold text-tr-primary text-nowrap"><?= e(number_format($rw['cost'])) ?> pts</div>
-    </div>
-    <p class="small text-tr-muted mb-2"><?= e($rw['description']) ?></p>
-    <a href="<?= e(tr_url('customer/reward-redeem', ['reward_id' => $rw['id']])) ?>" class="btn <?= $affordable ? 'btn-tr-primary' : 'btn-tr-outline' ?> btn-sm w-100">
-      <?= $affordable ? 'Preview &amp; Redeem' : 'View Reward Preview' ?>
-    </a>
-  </article>
-  <?php endforeach; ?>
 </section>
 
 <!-- Full Rewards Catalogue with Search & Filter -->
@@ -61,10 +37,19 @@ $recommended = array_values(array_filter($data['rewards'], static fn($r) => !emp
   <table class="table table-borderless w-100" id="rewards-catalog-list">
     <thead class="visually-hidden"><tr><th>Reward</th></tr></thead>
     <tbody>
-      <?php foreach ($data['rewards'] as $rw):
-        $tierOk = $tierId >= $rw['min_tier_id'];
-        $stockOk = $rw['stock'] > 0;
-        $ptsOk = $available >= $rw['cost'];
+      <?php if (empty($rewardsList)): ?>
+      <tr>
+        <td class="tr-card p-4 text-center small text-tr-muted">No active rewards are currently available in the catalogue.</td>
+      </tr>
+      <?php else: ?>
+      <?php foreach ($rewardsList as $rw):
+        $cost = (int)$rw['points_cost'];
+        $stock = (int)$rw['stock_quantity'];
+        $minTierId = (int)($rw['effective_min_tier_id'] ?? $rw['min_tier_id'] ?? 1);
+        $minTierName = $rw['min_tier_name'] ?? 'Bronze';
+        $tierOk = $tierId >= $minTierId;
+        $stockOk = $stock > 0;
+        $ptsOk = $available >= $cost;
         $stateKey = !$stockOk ? 'out' : (($tierOk && $ptsOk) ? 'eligible' : 'locked');
       ?>
       <tr data-tr-row data-tr-status="<?= e($stateKey) ?>">
@@ -78,19 +63,19 @@ $recommended = array_values(array_filter($data['rewards'], static fn($r) => !emp
                   <?php if (!$stockOk): ?>
                     <?= tr_status_badge('exhausted') ?>
                   <?php elseif (!$tierOk): ?>
-                    <span class="tr-badge tr-badge-warning"><?= tr_icon('lock', 'tr-icon') ?><span>Requires <?= e($rw['min_tier']) ?></span></span>
+                    <span class="tr-badge tr-badge-warning"><?= tr_icon('lock', 'tr-icon') ?><span>Requires <?= e($minTierName) ?></span></span>
                   <?php elseif ($ptsOk): ?>
                     <span class="tr-badge tr-badge-success"><?= tr_icon('check-circle', 'tr-icon') ?><span>Ready to Redeem</span></span>
                   <?php else: ?>
-                    <span class="tr-badge tr-badge-warning"><?= tr_icon('clock', 'tr-icon') ?><span><?= e(number_format($rw['cost'] - $available)) ?> more points</span></span>
+                    <span class="tr-badge tr-badge-warning"><?= tr_icon('clock', 'tr-icon') ?><span><?= e(number_format($cost - $available)) ?> more points</span></span>
                   <?php endif; ?>
                 </div>
               </div>
-              <div class="text-end fw-bold text-tr-primary text-nowrap"><?= e(number_format($rw['cost'])) ?> pts</div>
+              <div class="text-end fw-bold text-tr-primary text-nowrap"><?= e(number_format($cost)) ?> pts</div>
             </div>
-            <p class="small text-tr-muted mb-2"><?= e($rw['description']) ?></p>
+            <p class="small text-tr-muted mb-2"><?= e($rw['description'] ?? '') ?></p>
             <div class="d-flex justify-content-between align-items-center">
-              <span class="small text-tr-muted">Stock: <?= e($rw['stock']) ?></span>
+              <span class="small text-tr-muted">Stock: <?= e($stock) ?></span>
               <?php if ($stockOk): ?>
                 <a href="<?= e(tr_url('customer/reward-redeem', ['reward_id' => $rw['id']])) ?>" class="btn <?= ($tierOk && $ptsOk) ? 'btn-tr-primary' : 'btn-tr-outline' ?> btn-sm">
                   Preview Reward
@@ -103,6 +88,7 @@ $recommended = array_values(array_filter($data['rewards'], static fn($r) => !emp
         </td>
       </tr>
       <?php endforeach; ?>
+      <?php endif; ?>
       <tr data-tr-empty-row class="d-none">
         <td class="tr-card p-4 text-center small text-tr-muted">No rewards match your current filter.</td>
       </tr>

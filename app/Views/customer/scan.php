@@ -44,36 +44,18 @@
       Simulate Camera Permission Denied
     </button>
   </div>
+  <form id="qr-claim-form" method="post" action="index.php?page=customer/claims" class="d-none">
+    <?= tr_csrf_field() ?>
+    <input type="hidden" name="channel" value="qr_scan">
+    <input type="hidden" name="code" id="qr-claim-code" value="">
+  </form>
 </section>
 
-<!-- Demo Outcomes Quick Preview -->
-<section class="tr-card p-3" aria-labelledby="demo-scan-outcomes">
-  <h2 id="demo-scan-outcomes" class="h6 fw-bold mb-2">Sample Scan Outcome Previews</h2>
-  <p class="small text-tr-muted mb-3">Preview every Phase 2 verification outcome without a physical camera:</p>
-  <div class="d-grid gap-2">
-    <a href="<?= e(tr_url('customer/claim-result', ['state' => 'success'])) ?>" class="btn btn-tr-outline btn-sm justify-content-between">
-      <span>Valid Code + Campaign Bonus</span>
-      <span class="tr-badge tr-badge-success">Success</span>
-    </a>
-    <a href="<?= e(tr_url('customer/claim-result', ['state' => 'invalid'])) ?>" class="btn btn-tr-outline btn-sm justify-content-between">
-      <span>Code Not Found</span>
-      <span class="tr-badge tr-badge-danger">Invalid</span>
-    </a>
-    <a href="<?= e(tr_url('customer/claim-result', ['state' => 'redeemed_self'])) ?>" class="btn btn-tr-outline btn-sm justify-content-between">
-      <span>Already Redeemed (Your Account)</span>
-      <span class="tr-badge tr-badge-warning">Own Claim</span>
-    </a>
-    <a href="<?= e(tr_url('customer/claim-result', ['state' => 'redeemed_other'])) ?>" class="btn btn-tr-outline btn-sm justify-content-between">
-      <span>Already Redeemed (Another Account)</span>
-      <span class="tr-badge tr-badge-neutral">Private</span>
-    </a>
-    <a href="<?= e(tr_url('customer/claim-result', ['state' => 'blocked'])) ?>" class="btn btn-tr-outline btn-sm justify-content-between">
-      <span>Inactive, Blocked or Recalled</span>
-      <span class="tr-badge tr-badge-danger">Blocked</span>
-    </a>
-    <a href="<?= e(tr_url('customer/claim-result', ['state' => 'rate_limited'])) ?>" class="btn btn-tr-outline btn-sm justify-content-between">
-      <span>Too Many Attempts</span>
-      <span class="tr-badge tr-badge-warning">Cooldown</span>
-    </a>
-  </div>
+<section class="tr-card p-3" aria-labelledby="scan-help-heading">
+  <h2 id="scan-help-heading" class="h6 fw-bold mb-2">Verification Tips</h2>
+  <ul class="small text-tr-muted mb-0 ps-3">
+    <li class="mb-1">Hold your camera steady 10–15 cm above the printed QR code in good lighting.</li>
+    <li class="mb-1">Each factory-issued packaging code can only be claimed once.</li>
+    <li>If your device does not have a camera or permission is blocked, use <a href="<?= e(tr_url('customer/claim-manual')) ?>" class="fw-semibold text-tr-primary">Manual Code Entry</a>.</li>
+  </ul>
 </section>

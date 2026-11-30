@@ -40,23 +40,43 @@
         </tr>
       </thead>
       <tbody>
-        <?php foreach ($data['redemptions'] as $r): ?>
+        <?php foreach ($redemptions as $r): ?>
         <tr data-tr-row data-tr-status="<?= e($r['status']) ?>">
-          <td><code><?= e($r['code']) ?></code></td>
-          <td class="fw-semibold"><?= e($r['customer']) ?></td>
-          <td><div><?= e($r['reward']) ?></div><div class="small text-tr-muted">Qty: <?= e($r['qty']) ?></div></td>
-          <td class="fw-bold"><?= e($r['points']) ?> pts</td>
+          <td><code><?= e($r['redemption_code']) ?></code></td>
+          <td><div class="fw-semibold"><?= e($r['customer_name']) ?></div><div class="small text-tr-muted"><?= e($r['customer_email']) ?></div></td>
+          <td><div><?= e($r['reward_name']) ?></div><div class="small text-tr-muted">Qty: <?= e($r['quantity']) ?></div></td>
+          <td class="fw-bold"><?= e(number_format((int)$r['points_spent'])) ?> pts</td>
           <td class="small text-tr-muted"><?= e($r['created_at']) ?></td>
           <td><?= tr_status_badge($r['status']) ?></td>
           <td class="text-end text-nowrap">
             <?php if ($r['status'] === 'pending'): ?>
-              <button type="button" class="btn btn-tr-primary btn-sm" data-bs-toggle="modal" data-bs-target="#redemptionActionModal">Approve</button>
-              <button type="button" class="btn btn-tr-danger btn-sm" data-bs-toggle="modal" data-bs-target="#redemptionCancelModal">Cancel &amp; Refund</button>
+              <form method="post" action="index.php?page=admin/redemptions/status" class="d-inline">
+                <?= tr_csrf_field() ?>
+                <input type="hidden" name="redemption_id" value="<?= e($r['id']) ?>">
+                <input type="hidden" name="target_status" value="approved">
+                <button type="submit" class="btn btn-tr-primary btn-sm">Approve</button>
+              </form>
+              <form method="post" action="index.php?page=admin/redemptions/status" class="d-inline">
+                <?= tr_csrf_field() ?>
+                <input type="hidden" name="redemption_id" value="<?= e($r['id']) ?>">
+                <input type="hidden" name="target_status" value="cancelled">
+                <button type="submit" class="btn btn-tr-danger btn-sm">Cancel &amp; Refund</button>
+              </form>
             <?php elseif ($r['status'] === 'approved'): ?>
-              <button type="button" class="btn btn-tr-primary btn-sm" data-bs-toggle="modal" data-bs-target="#redemptionActionModal">Mark Fulfilled</button>
-              <button type="button" class="btn btn-tr-danger btn-sm" data-bs-toggle="modal" data-bs-target="#redemptionCancelModal">Cancel &amp; Refund</button>
+              <form method="post" action="index.php?page=admin/redemptions/status" class="d-inline">
+                <?= tr_csrf_field() ?>
+                <input type="hidden" name="redemption_id" value="<?= e($r['id']) ?>">
+                <input type="hidden" name="target_status" value="fulfilled">
+                <button type="submit" class="btn btn-tr-primary btn-sm">Mark Fulfilled</button>
+              </form>
+              <form method="post" action="index.php?page=admin/redemptions/status" class="d-inline">
+                <?= tr_csrf_field() ?>
+                <input type="hidden" name="redemption_id" value="<?= e($r['id']) ?>">
+                <input type="hidden" name="target_status" value="cancelled">
+                <button type="submit" class="btn btn-tr-danger btn-sm">Cancel &amp; Refund</button>
+              </form>
             <?php else: ?>
-              <button type="button" class="btn btn-tr-outline btn-sm" data-bs-toggle="modal" data-bs-target="#redemptionActionModal">Details</button>
+              <span class="small text-tr-muted">Finalized</span>
             <?php endif; ?>
           </td>
         </tr>
@@ -68,41 +88,3 @@
     </table>
   </div>
 </section>
-
-<!-- Approve / Fulfill Modal -->
-<div class="modal fade" id="redemptionActionModal" tabindex="-1" aria-labelledby="redemptionActionModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content" style="border-radius: 16px;">
-      <div class="modal-header">
-        <h2 class="modal-title h5 fw-bold" id="redemptionActionModalLabel">Update Redemption Status</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body small text-tr-muted">
-        Status transitions follow <code>Pending &rarr; Approved &rarr; Fulfilled</code> and are recorded in <code>audit_logs</code> (Phase 5).
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-tr-outline btn-sm" data-bs-dismiss="modal">Close</button>
-        <button type="button" class="btn btn-tr-primary btn-sm" data-bs-dismiss="modal">Confirm Preview</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Cancel & Refund Modal -->
-<div class="modal fade" id="redemptionCancelModal" tabindex="-1" aria-labelledby="redemptionCancelModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content" style="border-radius: 16px;">
-      <div class="modal-header">
-        <h2 class="modal-title h5 fw-bold text-tr-danger" id="redemptionCancelModalLabel">Cancel Redemption &amp; Refund Points</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body small text-tr-muted">
-        Cancelling a <code>pending</code> or <code>approved</code> redemption atomically restores <code>rewards.stock_quantity</code> and inserts a compensating <code>redemption_refund</code> entry into <code>points_ledger</code>.
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-tr-outline btn-sm" data-bs-dismiss="modal">Keep Request</button>
-        <button type="button" class="btn btn-tr-danger btn-sm" data-bs-dismiss="modal">Confirm Refund Preview</button>
-      </div>
-    </div>
-  </div>
-</div>

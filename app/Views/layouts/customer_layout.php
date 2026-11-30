@@ -14,7 +14,7 @@
   <a class="tr-skip-link" href="#main-content">Skip to main content</a>
 
   <div class="tr-demo-banner d-flex justify-content-between align-items-center px-3">
-    <span>Signed in as <?= e($authUser['full_name'] ?? 'Customer') ?> &middot; Loyalty metrics below are Phase 2 sample data</span>
+    <span>Signed in as <?= e($authUser['full_name'] ?? 'Customer') ?> &middot; Live Loyalty &amp; Points Wallet</span>
     <form method="post" action="index.php?page=auth/logout" class="m-0">
       <?= tr_csrf_field() ?>
       <button type="submit" class="btn btn-link btn-sm p-0 text-warning fw-semibold text-decoration-none" style="min-height: 24px; font-size: 0.78rem;">Sign Out</button>

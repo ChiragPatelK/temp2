@@ -48,22 +48,41 @@
         </tr>
       </thead>
       <tbody>
-        <?php foreach ($data['ledger'] as $row):
-          $kind = $row['delta'] > 0 ? 'credit' : 'debit';
+        <?php
+        $typeLabels = [
+            'claim_credit'      => 'Product Claim',
+            'campaign_bonus'    => 'Campaign Bonus',
+            'redemption_debit'  => 'Reward Redemption',
+            'redemption_refund' => 'Redemption Refund',
+            'claim_reversal'    => 'Claim Reversal',
+            'admin_adjustment'  => 'Admin Adjustment',
+        ];
+        $rows = $ledgerRows ?? [];
+        if (empty($rows)):
+        ?>
+        <tr>
+          <td colspan="2" class="text-center py-4 small text-tr-muted">No wallet transactions yet. Scan or enter a product code to earn points.</td>
+        </tr>
+        <?php else: ?>
+        <?php foreach ($rows as $row):
+          $delta = (int)$row['points_delta'];
+          $kind = $delta > 0 ? 'credit' : 'debit';
+          $label = $typeLabels[$row['entry_type']] ?? ucfirst(str_replace('_', ' ', (string)$row['entry_type']));
         ?>
         <tr data-tr-row data-tr-status="<?= e($kind) ?>">
           <td>
-            <div class="fw-semibold small"><?= e($row['label']) ?></div>
+            <div class="fw-semibold small"><?= e($label) ?></div>
             <div class="small text-tr-muted"><?= e($row['description']) ?></div>
-            <div class="text-tr-muted" style="font-size: 0.72rem;"><?= e($row['date']) ?> &middot; Bal: <?= e($row['balance_after']) ?> pts</div>
+            <div class="text-tr-muted" style="font-size: 0.72rem;"><?= e($row['created_at']) ?> &middot; Bal: <?= e(number_format((int)$row['balance_after'])) ?> pts</div>
           </td>
           <td class="text-end text-nowrap">
-            <span class="fw-bold small <?= $row['delta'] > 0 ? 'text-tr-primary' : 'text-tr-danger' ?>">
-              <?= $row['delta'] > 0 ? '+' : '' ?><?= e($row['delta']) ?> pts
+            <span class="fw-bold small <?= $delta > 0 ? 'text-tr-primary' : 'text-tr-danger' ?>">
+              <?= $delta > 0 ? '+' : '' ?><?= e(number_format($delta)) ?> pts
             </span>
           </td>
         </tr>
         <?php endforeach; ?>
+        <?php endif; ?>
         <tr data-tr-empty-row class="d-none">
           <td colspan="2" class="text-center py-4 small text-tr-muted">No matching wallet transactions found.</td>
         </tr>

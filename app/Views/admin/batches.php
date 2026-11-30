@@ -21,6 +21,7 @@
         <select id="admin-batch-status" class="form-select form-select-sm" data-tr-status-filter>
           <option value="all">All Statuses</option>
           <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
           <option value="recalled">Recalled</option>
           <option value="exhausted">Exhausted</option>
         </select>
@@ -43,18 +44,36 @@
         </tr>
       </thead>
       <tbody>
-        <?php foreach ($data['batches'] as $b): ?>
+        <?php foreach ($batches as $b): ?>
         <tr data-tr-row data-tr-status="<?= e($b['status']) ?>">
           <td><code><?= e($b['batch_code']) ?></code></td>
-          <td><div class="fw-semibold"><?= e($b['product']) ?></div><div class="small text-tr-muted"><?= e($b['sku']) ?></div></td>
-          <td><?= e($b['line']) ?></td>
-          <td class="small"><?= e($b['mfg']) ?><div class="text-tr-muted">Exp: <?= e($b['exp']) ?></div></td>
-          <td><?= e($b['redeemed']) ?> / <?= e($b['generated']) ?></td>
+          <td><div class="fw-semibold"><?= e($b['product_name']) ?></div><div class="small text-tr-muted"><?= e($b['product_sku']) ?></div></td>
+          <td><?= e($b['factory_line'] ?: '—') ?></td>
+          <td class="small"><?= e($b['manufactured_at']) ?><div class="text-tr-muted">Exp: <?= e($b['expires_at'] ?: 'None') ?></div></td>
+          <td><?= e($b['redeemed_count']) ?> / <?= e($b['generated_count']) ?></td>
           <td><?= tr_status_badge($b['status']) ?></td>
           <td class="text-end text-nowrap">
-            <a href="<?= e(tr_url('admin/codes')) ?>" class="btn btn-tr-outline btn-sm">Codes</a>
+            <a href="<?= e(tr_url('admin/codes', ['batch_id' => $b['id']])) ?>" class="btn btn-tr-outline btn-sm">Codes</a>
             <?php if ($b['status'] === 'active'): ?>
-              <button type="button" class="btn btn-tr-danger btn-sm" data-bs-toggle="modal" data-bs-target="#recallBatchModal">Recall</button>
+              <form method="post" action="index.php?page=admin/batches/status" class="d-inline">
+                <?= tr_csrf_field() ?>
+                <input type="hidden" name="batch_id" value="<?= e($b['id']) ?>">
+                <input type="hidden" name="status" value="inactive">
+                <button type="submit" class="btn btn-tr-outline btn-sm">Deactivate</button>
+              </form>
+              <form method="post" action="index.php?page=admin/batches/status" class="d-inline">
+                <?= tr_csrf_field() ?>
+                <input type="hidden" name="batch_id" value="<?= e($b['id']) ?>">
+                <input type="hidden" name="status" value="recalled">
+                <button type="submit" class="btn btn-tr-danger btn-sm">Recall</button>
+              </form>
+            <?php elseif ($b['status'] === 'inactive'): ?>
+              <form method="post" action="index.php?page=admin/batches/status" class="d-inline">
+                <?= tr_csrf_field() ?>
+                <input type="hidden" name="batch_id" value="<?= e($b['id']) ?>">
+                <input type="hidden" name="status" value="active">
+                <button type="submit" class="btn btn-tr-primary btn-sm">Activate</button>
+              </form>
             <?php endif; ?>
           </td>
         </tr>
@@ -75,56 +94,54 @@
         <h2 class="modal-title h5 fw-bold" id="batchModalLabel">New Production Batch</h2>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <form data-tr-demo-form data-tr-demo-message="Batch creation validated (Phase 2 preview only)." novalidate>
+      <form method="post" action="index.php?page=admin/batches/create" data-tr-validate-form novalidate>
+        <?= tr_csrf_field() ?>
         <div class="modal-body">
           <div class="mb-3">
-            <label for="batch-product" class="form-label small fw-semibold">Product</label>
-            <select id="batch-product" class="form-select" required>
-              <?php foreach ($data['products'] as $p): ?>
+            <label for="batch-product" class="form-label small fw-semibold">Active Product</label>
+            <select name="product_id" id="batch-product" class="form-select" required>
+              <?php foreach ($products as $p): ?>
                 <option value="<?= e($p['id']) ?>"><?= e($p['sku'] . ' — ' . $p['name']) ?></option>
               <?php endforeach; ?>
             </select>
           </div>
           <div class="mb-3">
             <label for="batch-code" class="form-label small fw-semibold">Batch Code</label>
-            <input type="text" id="batch-code" class="form-control" required placeholder="BATCH-2026-12-COF02">
-            <div class="invalid-feedback">Batch code is required.</div>
+            <input type="text" name="batch_code" id="batch-code" class="form-control" required placeholder="BATCH-2026-12-COF02">
           </div>
-          <div class="row g-2">
+          <div class="row g-2 mb-3">
             <div class="col-6">
               <label for="batch-mfg" class="form-label small fw-semibold">Manufactured Date</label>
-              <input type="date" id="batch-mfg" class="form-control" required value="2026-11-30">
+              <input type="date" name="manufactured_at" id="batch-mfg" class="form-control" required value="<?= e(date('Y-m-d')) ?>">
             </div>
             <div class="col-6">
-              <label for="batch-qty" class="form-label small fw-semibold">Planned Quantity</label>
-              <input type="number" id="batch-qty" class="form-control" required min="1" value="500">
+              <label for="batch-exp" class="form-label small fw-semibold">Expiry Date (Optional)</label>
+              <input type="date" name="expires_at" id="batch-exp" class="form-control">
             </div>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label for="batch-qty" class="form-label small fw-semibold">Planned Quantity</label>
+              <input type="number" name="quantity_planned" id="batch-qty" class="form-control" required min="1" value="500">
+            </div>
+            <div class="col-6">
+              <label for="batch-line" class="form-label small fw-semibold">Factory Line</label>
+              <input type="text" name="factory_line" id="batch-line" class="form-control" placeholder="Line-A1">
+            </div>
+          </div>
+          <div>
+            <label for="batch-status" class="form-label small fw-semibold">Initial Status</label>
+            <select name="status" id="batch-status" class="form-select">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-tr-outline btn-sm" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-tr-primary btn-sm">Save Batch Preview</button>
+          <button type="submit" class="btn btn-tr-primary btn-sm">Create Batch</button>
         </div>
       </form>
-    </div>
-  </div>
-</div>
-
-<!-- Recall Confirmation Modal -->
-<div class="modal fade" id="recallBatchModal" tabindex="-1" aria-labelledby="recallBatchModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content" style="border-radius: 16px;">
-      <div class="modal-header">
-        <h2 class="modal-title h5 fw-bold text-tr-danger" id="recallBatchModalLabel">Confirm Batch Recall</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body small text-tr-muted">
-        Recalling a batch immediately blocks unredeemed codes in that batch from awarding points and surfaces a recall warning to customers. In Phase 4, this action is recorded in <code>audit_logs</code>.
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-tr-outline btn-sm" data-bs-dismiss="modal">Cancel</button>
-        <button type="button" class="btn btn-tr-danger btn-sm" data-bs-dismiss="modal">Confirm Recall Preview</button>
-      </div>
     </div>
   </div>
 </div>

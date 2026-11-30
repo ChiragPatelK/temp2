@@ -2,7 +2,7 @@
 
 A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufacturer to validate factory-issued codes inside sealed packaging, reward verified code claims, prevent code fraud, and manage loyalty operations through an admin portal.
 
-> **Current Project Stage**: **Phase 3 — Backend Foundation and Authentication** *(Completed — awaiting review and approval before starting Phase 4. Registration, login, logout, session security, CSRF, login rate limiting, role guards, and one-time CLI admin setup are wired to MySQL/MariaDB; loyalty metrics and tables on dashboards still use Phase 2 sample data until Phases 4–5.)*
+> **Current Project Stage**: **Phase 4 — Core Loyalty Functionality** *(Completed — awaiting review and approval before starting Phase 5. Products, production batches, cryptographic code generation/export/QR reprinting, customer QR & manual claims, authoritative `points_ledger`, and rewards/redemptions are wired to MySQL/MariaDB; Phase 5 enhancements and Phase 6 analytics/fraud review UI remain sample-only until Phases 5–6.)*
 
 ---
 
@@ -52,7 +52,7 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 
 1. Place this repository inside your XAMPP web root:
    `C:\xampp\htdocs\TrueReward`
-2. Create your local environment file from the template and fill in your DB settings, a strong 64-character hex `APP_IP_HASH_KEY`, and a strong one-time `ADMIN_SETUP_TOKEN` (at least 16 characters):
+2. Create your local environment file from the template and fill in your DB settings, strong 64-character hex keys (`APP_IP_HASH_KEY`, `CODE_HMAC_KEY`, `CODE_ENCRYPTION_KEY`), and a strong one-time `ADMIN_SETUP_TOKEN` (at least 16 characters):
    ```powershell
    Copy-Item .env.example .env
    ```
@@ -75,7 +75,7 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 5. Open the application in your browser:
    - Customer Sign In / Registration: `http://localhost/TrueReward/public/index.php?page=auth/login`
    - Admin Sign In: `http://localhost/TrueReward/public/index.php?page=admin/login`
-   - *Note*: Authentication and protected routes are live against `users`, `rate_limit_buckets`, and `audit_logs`. Loyalty dashboards, code claims, points ledger entries, and rewards still display Phase 2 sample fixtures until **Phases 4–5**.
+   - *Note*: Authentication, admin product/batch/code/reward/redemption management, customer QR & manual claims, `points_ledger`, and reward redemptions are live against MySQL/MariaDB. Phase 5 enhancements (tiers progression, challenges/badges, feedback persistence, recommendations, expiry nudges, campaign CRUD) and Phase 6 analytics still use Phase 2 sample data until **Phases 5–6**.
 
 ---
 
@@ -83,9 +83,9 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 
 - **Phase 1 *(Completed)***: Project planning, architecture and database (`ARCHITECTURE.md`, `ASSUMPTIONS.md`, 21-table InnoDB schema, seed data, `tests/TEST_PLAN.md`).
 - **Phase 2 *(Completed)***: Complete frontend UI (15 customer/auth screens, 13 admin screens, shared Bootstrap 5 design system, Chart.js & `html5-qrcode` integration).
-- **Phase 3 *(Completed — Awaiting Review)***: Backend foundation and authentication (`Env`, `Database`, `Session`, `Router`, `Request`, `Response`, `View`, `AuthMiddleware`, `GuestMiddleware`, `RoleMiddleware`, `CsrfMiddleware`, `UserModel`, `RateLimitModel`, `AuditLogModel`, `AuthService`, `AuthController`, and CLI `scripts/setup_admin.php`).
-- **Phase 4 *(Next — Pending Approval)***: Core loyalty functionality (products, batches, CSPRNG + HMAC-SHA-256 + AES-256-GCM code generation, QR rendering/reprinting, claims, authoritative `points_ledger`, and rewards/redemptions).
-- **Phase 5**: Eight approved enhancements plus four additional enhancements (tiers, campaigns, batch tracking, fraud detection, badges & challenges, verified feedback, recommendations, code/batch verification, plain-language failure messages, dashboard reward-gap indicator, configurable expiry nudges/allocations, and instant reward preview).
+- **Phase 3 *(Completed)***: Backend foundation and authentication (`Env`, `Database`, `Session`, `Router`, `Request`, `Response`, `View`, `AuthMiddleware`, `GuestMiddleware`, `RoleMiddleware`, `CsrfMiddleware`, `UserModel`, `RateLimitModel`, `AuditLogModel`, `AuthService`, `AuthController`, and CLI `scripts/setup_admin.php`).
+- **Phase 4 *(Completed — Awaiting Review)***: Core loyalty functionality (admin products/batches CRUD, CSPRNG + HMAC-SHA-256 + AES-256-GCM code generation, pure-PHP ISO/IEC 18004 QR SVG rendering, audited CSV export & reprinting, customer QR/manual claims with row locking and rate limiting, authoritative `points_ledger`, and stock-safe rewards/redemptions).
+- **Phase 5 *(Next — Pending Approval)***: Eight approved enhancements plus four additional enhancements (tiers, campaigns, batch tracking, fraud detection, badges & challenges, verified feedback, recommendations, code/batch verification, plain-language failure messages, dashboard reward-gap indicator, configurable expiry nudges/allocations, and instant reward preview).
 - **Phase 6**: Admin analytics, testing and security (Chart.js reporting backed by real queries, fraud review actions, audit views, automated workflow/concurrency/security tests, and security hardening).
 - **Phase 7**: Documentation and final release (completed `AI_LOG.md`, updated `README.md`/setup guide, final verification report, and release readiness).
 
@@ -105,10 +105,13 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
   - `7798c39` — `fix(phase-2): clarify QR placeholders and affordable reward gap display`
   - `aca71ab` — `docs(phase-2): sync README and AI_LOG phase plan and status`
 - **Phase 3 (Backend Foundation & Authentication)**:
-  - `feat: implement backend core, authentication and role access` *(Current Phase 3 commit)*
+  - `5cd5d9c` — `feat: implement backend core, authentication and role access`
+  - `35877b7` — `fix(phase-3): enforce IP hash key requirement, setup concurrency lock and prod cookies`
+  - `6a90fb0` — `fix(phase-3): remove visible password fallback in setup_admin`
+- **Phase 4 (Core Loyalty Functionality)**:
+  - `feat: add products, batches, secure codes, claims, ledger and rewards` *(Current Phase 4 commit)*
 
-### Planned Upcoming Milestones (Phases 4–7)
-- **Phase 4**: `feat: add products, batches, secure codes, claims, ledger and rewards`
+### Planned Upcoming Milestones (Phases 5–7)
 - **Phase 5**: `feat: implement loyalty enhancements and customer guidance features`
 - **Phase 6**: `test: add admin analytics, security hardening and automated tests`
 - **Phase 7**: `docs: finalize project documentation and release verification`

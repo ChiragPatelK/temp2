@@ -29,6 +29,15 @@ return [
     'security' => [
         'login_max_attempts' => Env::getInt('LOGIN_MAX_ATTEMPTS', 5),
         'login_lockout_seconds' => Env::getInt('LOGIN_LOCKOUT_SECONDS', 900),
+        'claim_max_attempts_per_user_15m' => Env::getInt('CLAIM_MAX_ATTEMPTS_PER_USER_15M', 15),
+        'claim_max_invalid_per_user_15m' => Env::getInt('CLAIM_MAX_INVALID_PER_USER_15M', 5),
+        'claim_max_attempts_per_ip_15m' => Env::getInt('CLAIM_MAX_ATTEMPTS_PER_IP_15M', 30),
+        'velocity_flag_claims_per_hour' => Env::getInt('VELOCITY_FLAG_CLAIMS_PER_HOUR', 10),
         'admin_setup_token' => Env::get('ADMIN_SETUP_TOKEN', ''),
+    ],
+    'crypto' => [
+        'code_hmac_key' => Env::get('CODE_HMAC_KEY', ''),
+        'code_encryption_key' => Env::get('CODE_ENCRYPTION_KEY', ''),
+        'code_key_version' => Env::getInt('CODE_KEY_VERSION', 1),
     ],
 ];
