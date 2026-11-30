@@ -543,6 +543,133 @@ PHP;
         && $eligPreview !== null && $eligPreview['tier_eligible'] === true && $eligPreview['tier_message'] === null
         && !empty($eligRedeem['ok']) && $stockAfterElig === 4
     );
+
+    // 13. Export skips redeemed, blocked, and recalled codes when skip flag is enabled
+    $genMore = $batchCodeSvc->generateForBatch($activeBatchId, 2, $adminId, $ipHash);
+    $skipExport = $batchCodeSvc->prepareExportOrReprint($activeBatchId, true, 50, $adminId, 'Verify skip redeemed/blocked/recalled', 'export', $ipHash);
+    $exportedSerials = array_map(static fn($r) => $r['serial_number'], $skipExport['rows'] ?? []);
+    $excludedSerials = [
+        $exportRes['rows'][0]['serial_number'], // redeemed
+        $exportRes['rows'][1]['serial_number'], // blocked
+        $exportRes['rows'][2]['serial_number'], // redeemed
+        $exportRes['rows'][3]['serial_number'], // redeemed or blocked
+        $exportRes['rows'][4]['serial_number'], // recalled
+    ];
+    $noExcludedExported = count(array_intersect($exportedSerials, $excludedSerials)) === 0;
+    recordTest(
+        'Export skips redeemed, blocked, and recalled codes',
+        !empty($genMore['ok']) && !empty($skipExport['ok']) && count($exportedSerials) === 2 && $noExcludedExported,
+        'exported=' . count($exportedSerials)
+    );
+
+    // 14. Concurrent export-versus-claim test on a dedicated active batch with 1 code
+    $expRaceBatchId = $batchesModel->create($prodId, "P4-B-EXP-{$uidTag}", '2026-11-01', null, 50, 'Line E', 'active', null, $adminId);
+    $createdIds['batch_ids'][] = $expRaceBatchId;
+    $batchCodeSvc->generateForBatch($expRaceBatchId, 1, $adminId, $ipHash);
+    $expSeedRow = $batchCodeSvc->prepareExportOrReprint($expRaceBatchId, true, 10, $adminId, 'Read code for concurrent test', 'export', $ipHash);
+    $expRaceCode = $expSeedRow['rows'][0]['verification_code'];
+    $expRaceCodeId = (int)$expSeedRow['rows'][0]['id'];
+
+    $expWorkerScript = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'tr_p4_exp_worker_' . getmypid() . '.php';
+    $expWorkerCode = <<<'PHP'
+<?php
+require $argv[1] . '/app/Core/bootstrap.php';
+$config = require $argv[1] . '/config/app.php';
+$pdo = \App\Core\Database::connect($config['db']);
+$crypto = new \App\Services\CryptoCodeService($config['crypto']['code_hmac_key'], $config['crypto']['code_encryption_key'], $config['crypto']['code_key_version']);
+$svc = new \App\Services\BatchCodeService(
+    $pdo,
+    new \App\Models\BatchModel($pdo),
+    new \App\Models\ProductCodeModel($pdo),
+    $crypto,
+    new \App\Models\AuditLogModel($pdo)
+);
+$res = $svc->prepareExportOrReprint((int)$argv[2], true, 10, (int)$argv[3], 'Concurrent export race', 'export', $argv[4]);
+echo ($res['ok'] ? 'EXP_OK:' . count($res['rows']) : 'EXP_SKIP') . "\n";
+PHP;
+    file_put_contents($expWorkerScript, $expWorkerCode);
+
+    $cwExpScript = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'tr_p4_claim_exp_' . getmypid() . '.php';
+    $cwExpCode = <<<'PHP'
+<?php
+require $argv[1] . '/app/Core/bootstrap.php';
+$config = require $argv[1] . '/config/app.php';
+$pdo = \App\Core\Database::connect($config['db']);
+$crypto = new \App\Services\CryptoCodeService($config['crypto']['code_hmac_key'], $config['crypto']['code_encryption_key'], $config['crypto']['code_key_version']);
+$svc = new \App\Services\ClaimService(
+    $pdo,
+    new \App\Models\ProductCodeModel($pdo),
+    new \App\Models\ClaimModel($pdo),
+    new \App\Models\LedgerModel($pdo),
+    new \App\Models\RateLimitModel($pdo),
+    new \App\Models\FraudEventModel($pdo),
+    $crypto,
+    $config['security']
+);
+$res = $svc->claimCode((int)$argv[2], $argv[3], 'manual_entry', $argv[4], 'ExpRaceWorker');
+echo $res['state'] . "\n";
+PHP;
+    file_put_contents($cwExpScript, $cwExpCode);
+
+    $pExpClaim = proc_open(sprintf('"%s" "%s" "%s" %d "%s" "%s"', PHP_BINARY, $cwExpScript, $baseDir, $custAId, $expRaceCode, $ipHash), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $ecPipes);
+    $pExpRun = proc_open(sprintf('"%s" "%s" "%s" %d %d "%s"', PHP_BINARY, $expWorkerScript, $baseDir, $expRaceBatchId, $adminId, $ipHash), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $erPipes);
+    $ecOut = trim((string)stream_get_contents($ecPipes[1]));
+    $erOut = trim((string)stream_get_contents($erPipes[1]));
+    proc_close($pExpClaim);
+    proc_close($pExpRun);
+    @unlink($cwExpScript);
+    @unlink($expWorkerScript);
+
+    $expFinalRow = $codesModel->findById($expRaceCodeId);
+    // Either claim won first (export skipped redeemed code, print_count stayed 1) OR export won first (print_count became 2, then claim still succeeded)
+    $validExpClaimOutcome = $ecOut === 'success'
+        && (string)$expFinalRow['status'] === 'redeemed'
+        && (($erOut === 'EXP_SKIP' && (int)$expFinalRow['print_count'] === 1)
+            || ($erOut === 'EXP_OK:1' && (int)$expFinalRow['print_count'] === 2));
+    recordTest(
+        'Concurrent export vs claim: transactional consistency preserved',
+        $validExpClaimOutcome,
+        "claim={$ecOut}, export={$erOut}, status={$expFinalRow['status']}, print_count={$expFinalRow['print_count']}"
+    );
+
+    // 15. Concurrent code generation for the same batch (two processes)
+    $genWorkerScript = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'tr_p4_gen_worker_' . getmypid() . '.php';
+    $genWorkerCode = <<<'PHP'
+<?php
+require $argv[1] . '/app/Core/bootstrap.php';
+$config = require $argv[1] . '/config/app.php';
+$pdo = \App\Core\Database::connect($config['db']);
+$crypto = new \App\Services\CryptoCodeService($config['crypto']['code_hmac_key'], $config['crypto']['code_encryption_key'], $config['crypto']['code_key_version']);
+$svc = new \App\Services\BatchCodeService(
+    $pdo,
+    new \App\Models\BatchModel($pdo),
+    new \App\Models\ProductCodeModel($pdo),
+    $crypto,
+    new \App\Models\AuditLogModel($pdo)
+);
+$res = $svc->generateForBatch((int)$argv[2], 10, (int)$argv[3], $argv[4]);
+echo ($res['ok'] ? 'GEN_OK:' . $res['first_serial'] . '..' . $res['last_serial'] : 'GEN_ERR:' . ($res['error'] ?? '')) . "\n";
+PHP;
+    file_put_contents($genWorkerScript, $genWorkerCode);
+
+    $gCmd = sprintf('"%s" "%s" "%s" %d %d "%s"', PHP_BINARY, $genWorkerScript, $baseDir, $expRaceBatchId, $adminId, $ipHash);
+    $gp1 = proc_open($gCmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $gpPipes1);
+    $gp2 = proc_open($gCmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $gpPipes2);
+    $gOut1 = trim((string)stream_get_contents($gpPipes1[1]));
+    $gOut2 = trim((string)stream_get_contents($gpPipes2[1]));
+    proc_close($gp1);
+    proc_close($gp2);
+    @unlink($genWorkerScript);
+
+    $allBatchRows = $codesModel->listRecent(100, $expRaceBatchId, 'all');
+    $distinctSerials = array_unique(array_map(static fn($r) => $r['serial_number'], $allBatchRows));
+    $maxSeq = $codesModel->maxSequenceForBatch($expRaceBatchId);
+    recordTest(
+        'Concurrent code generation for same batch produces 20 unique sequential codes without duplicates',
+        str_starts_with($gOut1, 'GEN_OK:') && str_starts_with($gOut2, 'GEN_OK:')
+        && count($allBatchRows) === 21 && count($distinctSerials) === 21 && $maxSeq === 21,
+        "w1={$gOut1}, w2={$gOut2}, total=" . count($allBatchRows) . ", maxSeq={$maxSeq}"
+    );
 } finally {
     if ($serverProc !== null) {
         proc_terminate($serverProc);

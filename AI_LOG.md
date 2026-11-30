@@ -224,6 +224,24 @@ For every phase or significant task, append an entry using the structure below:
   - Prior `BatchCodeService::setBlockStatus()` queried `product_codes` outside the transaction without `FOR UPDATE`, allowed `recalled` codes to be unblocked back to `generated`/`printed`, and used an unconditional `UPDATE`.
   - Prior `RewardService::redeem()` and `buildPreview()` did not check `customer_memberships` against `rewards.min_tier_id`.
   - Physical camera QR scanning via `html5-qrcode` in a live browser remains outside the CLI automated test suite.
+- **Human Review & Corrections Applied**: *(Superseded by Final Phase 4 Corrections below)*
+
+### Final Phase 4 Corrections — Export & Batch Generation Concurrency
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Fixed two remaining concurrency issues in Phase 4: (1) row locking (`SELECT ... FOR UPDATE`) and status rechecking during secure code export/reprinting, and (2) batch row locking (`SELECT ... FOR UPDATE`) plus serial-number `MAX`-based sequence calculation during concurrent code generation for the same batch.
+- **AI Output Summary**:
+  - Updated `BatchModel.php` with `findByIdForUpdate()` (`SELECT ... FOR UPDATE`) so `BatchCodeService::generateForBatch()` locks the batch row before rechecking batch/product active status and computing the starting sequence.
+  - Updated `ProductCodeModel.php`: replaced `COUNT(*)` in `maxSequenceForBatch()` with `COALESCE(MAX(CAST(SUBSTRING_INDEX(serial_number, '-', -1) AS UNSIGNED)), 0)` and added `FOR UPDATE` to `findForExport()`.
+  - Updated `BatchCodeService.php`: `generateForBatch()` now locks and rechecks the batch inside the transaction; `prepareExportOrReprint()` rechecks each locked code row's status before decryption, skipping `redeemed`, `blocked`, and `recalled` codes when `skipRedeemedAndBlocked` is enabled and rolling back if no eligible codes remain.
+  - Added tests in `tests/phase4_loyalty_test.php` for skipping `redeemed`/`blocked`/`recalled` codes during export, concurrent export-versus-claim race, and two-process concurrent code generation on the same batch.
+- **Verification Performed**:
+  - `php -l` syntax check across `BatchModel.php`, `ProductCodeModel.php`, `BatchCodeService.php`, and `tests/phase4_loyalty_test.php` (`0` errors).
+  - Executed `tests/phase4_loyalty_test.php` against XAMPP MariaDB `10.4.32` and live PHP HTTP server (`127.0.0.1:8089`): `18 / 18` passed, `0` failed.
+- **Mistakes / Gaps Found (Prior Phase 4 Draft)**:
+  - Prior `ProductCodeModel::findForExport()` did not lock selected `product_codes` rows with `FOR UPDATE`, and `BatchCodeService::prepareExportOrReprint()` did not recheck status inside the locked loop before decrypting.
+  - Prior `BatchCodeService::generateForBatch()` read the batch outside the transaction without `FOR UPDATE`, and `ProductCodeModel::maxSequenceForBatch()` used `COUNT(*)` instead of parsing the maximum existing serial sequence.
+  - Physical camera QR scanning via `html5-qrcode` in a live browser remains outside the CLI automated test suite.
 - **Human Review & Corrections Applied**: *(Awaiting Phase 4 approval before starting Phase 5)*
 
 ## Phase 5 — Eight Approved Enhancements Plus Four Additional Enhancements *(Pending)*

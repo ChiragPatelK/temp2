@@ -84,7 +84,11 @@ final class ProductCodeModel
 
     public function maxSequenceForBatch(int $batchId): int
     {
-        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM product_codes WHERE batch_id = :batch_id');
+        $stmt = $this->pdo->prepare(
+            "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(serial_number, '-', -1) AS UNSIGNED)), 0)
+             FROM product_codes
+             WHERE batch_id = :batch_id"
+        );
         $stmt->execute([':batch_id' => $batchId]);
         return (int)$stmt->fetchColumn();
     }
@@ -130,7 +134,8 @@ final class ProductCodeModel
                 INNER JOIN products p ON p.id = pc.product_id
                 WHERE pc.batch_id = :batch_id {$statusFilter}
                 ORDER BY pc.id ASC
-                LIMIT :lim";
+                LIMIT :lim
+                FOR UPDATE";
         $stmt = $this->pdo->prepare($sql);
         $stmt->bindValue(':batch_id', $batchId, PDO::PARAM_INT);
         $stmt->bindValue(':lim', max(1, min(1000, $limit)), PDO::PARAM_INT);

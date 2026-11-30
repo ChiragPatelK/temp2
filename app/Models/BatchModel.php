@@ -52,6 +52,21 @@ final class BatchModel
         return $row !== false ? $row : null;
     }
 
+    public function findByIdForUpdate(int $id): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT b.*, p.name AS product_name, p.sku AS product_sku, p.is_active AS product_active
+             FROM product_batches b
+             INNER JOIN products p ON p.id = b.product_id
+             WHERE b.id = :id
+             LIMIT 1
+             FOR UPDATE'
+        );
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch();
+        return $row !== false ? $row : null;
+    }
+
     public function batchCodeExists(string $batchCode): bool
     {
         $stmt = $this->pdo->prepare('SELECT 1 FROM product_batches WHERE batch_code = :code LIMIT 1');

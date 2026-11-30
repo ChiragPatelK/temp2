@@ -42,20 +42,22 @@ final class BatchCodeService
             return ['ok' => false, 'error' => 'Quantity must be between 1 and 1,000 codes per generation batch.'];
         }
 
-        $batch = $this->batches->findById($batchId);
-        if ($batch === null) {
-            return ['ok' => false, 'error' => 'Selected production batch was not found.'];
-        }
-        if ($batch['status'] !== 'active' || (int)$batch['product_active'] !== 1) {
-            return ['ok' => false, 'error' => 'Codes can only be generated for an active batch of an active product.'];
-        }
-
-        $productId = (int)$batch['product_id'];
-        $prefix = preg_replace('/[^A-Z0-9]/', '', strtoupper((string)$batch['product_sku']));
-        $prefix = substr($prefix, 0, 8) . '-B' . $batchId;
-
         $this->pdo->beginTransaction();
         try {
+            $batch = $this->batches->findByIdForUpdate($batchId);
+            if ($batch === null) {
+                $this->pdo->rollBack();
+                return ['ok' => false, 'error' => 'Selected production batch was not found.'];
+            }
+            if ($batch['status'] !== 'active' || (int)$batch['product_active'] !== 1) {
+                $this->pdo->rollBack();
+                return ['ok' => false, 'error' => 'Codes can only be generated for an active batch of an active product.'];
+            }
+
+            $productId = (int)$batch['product_id'];
+            $prefix = preg_replace('/[^A-Z0-9]/', '', strtoupper((string)$batch['product_sku']));
+            $prefix = substr($prefix, 0, 8) . '-B' . $batchId;
+
             $seqStart = $this->codes->maxSequenceForBatch($batchId);
             $firstSerial = '';
             $lastSerial = '';
@@ -141,6 +143,11 @@ final class BatchCodeService
             $decrypted = [];
             $codeIds = [];
             foreach ($rows as $row) {
+                $rowStatus = (string)$row['status'];
+                if ($skipRedeemedAndBlocked && !in_array($rowStatus, ['generated', 'printed'], true)) {
+                    continue;
+                }
+
                 $codeIds[] = (int)$row['id'];
                 $formattedCode = $this->crypto->decryptCode(
                     (string)$row['code_ciphertext'],
@@ -156,10 +163,15 @@ final class BatchCodeService
                     'batch_code' => (string)$row['batch_code'],
                     'sku' => (string)$row['sku'],
                     'product_name' => (string)$row['product_name'],
-                    'status' => (string)$row['status'],
+                    'status' => $rowStatus === 'generated' ? 'printed' : $rowStatus,
                     'print_count' => (int)$row['print_count'] + 1,
                     'verification_code' => $formattedCode,
                 ];
+            }
+
+            if (empty($codeIds)) {
+                $this->pdo->rollBack();
+                return ['ok' => false, 'error' => 'No matching codes found in this batch for export/reprint.'];
             }
 
             $this->codes->markPrinted($codeIds, $adminUserId);
