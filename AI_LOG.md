@@ -47,6 +47,20 @@ For every phase or significant task, append an entry using the structure below:
   - Executed `SOURCE database/schema.sql; SOURCE database/seed.sql;` against local XAMPP `10.4.32-MariaDB` (`truereward` created clean; exit code `0`, zero SQL errors).
   - Verified via `information_schema` and row-count queries: `20` tables created, all single-column and composite foreign keys/unique indexes present, and seed rows loaded (`membership_tiers=4`, `products=5`, `product_batches=5`, `rewards=6`, `campaigns=2`, `campaign_products=4`, `badges=6`, `challenges=2`).
 
+### Phase 1 Addendum — Four Additional Enhancements Integration
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Integrated four additional enhancements (plain-language code failure messages, points-to-reward gap indicator, configurable points expiry nudges with auto-suggested redemption, and instant reward preview before redeem) into `README.md`, `ARCHITECTURE.md`, `ASSUMPTIONS.md`, `.env.example`, `database/schema.sql`, `database/README.md`, and `tests/TEST_PLAN.md`, kept explicitly separate from the eight approved enhancements.
+- **AI Output Summary**:
+  - Updated `database/schema.sql` with `points_ledger.expires_at`, `points_ledger.entry_type = 'points_expiry'`, `idx_points_ledger_user_expiry`, and new table `points_ledger_allocations`.
+  - Documented FIFO allocation, partial-spend consistency, privacy-safe failure responses, dashboard reward gap ranking (`"X more points"`), instant preview, and policy-activation grandfathering across `ARCHITECTURE.md`, `ASSUMPTIONS.md`, and `database/README.md`.
+  - Created `tests/TEST_PLAN.md` separating executed Phase 1 DB verification from planned Phase 7 automated tests and manual browser checks.
+- **Verification Performed**:
+  - Re-ran clean `DROP DATABASE IF EXISTS truereward; SOURCE database/schema.sql; SOURCE database/seed.sql;` on XAMPP `10.4.32-MariaDB` (exit code `0`).
+  - Confirmed `21` tables created, `points_ledger.expires_at` / `'points_expiry'`, `points_ledger_allocations` FKs & indexes (`fk_points_alloc_debit`, `fk_points_alloc_credit`, `uq_points_alloc_debit_credit`), and `seed.sql` row counts intact.
+- **Mistakes / Gaps Found**: *None observed during clean schema re-import; application runtime tests remain unexecuted until implementation phases.*
+- **Human Review & Corrections Applied**: *(Pending owner approval before Phase 2)*
+
 ---
 
 ## Phase 2 — Core Bootstrap & UI Layouts *(Pending)*

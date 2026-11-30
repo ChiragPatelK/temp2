@@ -29,6 +29,13 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 7. **Personalized Reward Recommendations** (rule-based matching on purchase history & balance)
 8. **Product Authenticity Verification** (genuine product & batch provenance verification)
 
+### Four Additional Enhancements
+*(Integrated alongside—and kept distinct from—the eight approved enhancements above)*
+1. **Why This Code Failed — Plain-Language Messages**: Controlled, user-friendly claim outcomes (not found, inactive, already redeemed, blocked/recalled, or verified) that protect other customers' privacy and never leak SQL, cryptographic, or fraud-rule internals.
+2. **Points-to-Reward Gap Indicator**: Customer dashboard widget showing the 1–2 closest eligible rewards (`"X more points"` needed and progress bar), excluding inactive, out-of-stock, and tier-restricted rewards.
+3. **Points Expiry Nudges with Auto-Suggested Redemption**: Disabled by default (`POINTS_EXPIRY_DAYS=0`); configurable future expiry policy backed by `points_ledger.expires_at`, `'points_expiry'`, and `points_ledger_allocations`, displaying expiry nudges and suggesting—never auto-redeeming—the highest-cost eligible affordable reward.
+4. **Instant Reward Preview Before Redeem**: Read-only pre-confirmation preview showing current balance, reward cost, resulting balance, and remaining points needed for the next eligible reward, with full transactional re-verification on final submit.
+
 ---
 
 ## Technology Stack
@@ -61,13 +68,13 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 
 ## Seven-Phase Development Plan & Planned Modules
 
-- **Phase 1 (Current)**: Discovery, modular architecture, security design, 20-table InnoDB schema, seed data, and documentation.
+- **Phase 1 (Current)**: Discovery, modular architecture, security design, 21-table InnoDB schema (including optional expiry allocation design), seed data, test plan, and documentation.
 - **Phase 2**: Core bootstrap, configuration/env loader, PDO database wrapper, front-controller router, and responsive Bootstrap 5 layouts.
 - **Phase 3**: Authentication (`users`, registration, login, lockout, CSRF, role middleware, one-time admin setup script).
 - **Phase 4**: Product & batch management, CSPRNG + HMAC-SHA-256 + AES-256-GCM code generation, QR rendering, and audited admin reprinting.
-- **Phase 5**: Customer code claiming (QR & manual), authoritative `points_ledger`, reward catalog, stock-safe redemptions, cancellations, and admin fulfillment.
-- **Phase 6**: Campaigns, membership tiers, badges, monthly challenges, verified product feedback, rule-based recommendations, fraud monitoring, and Chart.js reporting.
-- **Phase 7**: Automated workflow & security test suite, verification report, and final documentation polish.
+- **Phase 5**: Customer code claiming (QR & manual) with plain-language failure messages, authoritative `points_ledger` (plus optional expiry/FIFO allocation hooks), reward catalog, instant reward preview, points-to-reward gap dashboard widget, stock-safe redemptions, cancellations, and admin fulfillment.
+- **Phase 6**: Campaigns, membership tiers, badges, monthly challenges, verified product feedback, rule-based recommendations, expiry nudges (when enabled), fraud monitoring, and Chart.js reporting.
+- **Phase 7**: Automated workflow & security test suite, edge-case verification against the documented test plan, and final documentation polish.
 
 ---
 
@@ -88,5 +95,6 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — System layers, ER diagram, cryptography, security controls, and transaction workflows.
 - [ASSUMPTIONS.md](ASSUMPTIONS.md) — Business rules, configurable defaults, and open decisions.
-- [database/README.md](database/README.md) — Schema import and ledger reconciliation guide.
-- [AI_LOG.md](AI_LOG.md) — Record of AI-assisted work, review findings, and human corrections.
+- [database/README.md](database/README.md) — Schema import, allocation model, and ledger reconciliation guide.
+- [tests/TEST_PLAN.md](tests/TEST_PLAN.md) — Planned automated and manual test cases including edge cases.
+- [AI_LOG.md](AI_LOG.md) — Record of AI-assisted work, review findings, and verification outcomes.

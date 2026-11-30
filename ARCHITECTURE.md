@@ -4,7 +4,12 @@
 
 ---
 
-## 1. Technology Stack and Rationale
+## 1. System Scope & Technology Stack
+
+TrueReward implements:
+- **Core Capabilities**: Packaging-code purchase verification (proving possession of a valid factory-issued code; no retail POS/receipt integration), anti-fraud single-use protection, and admin management.
+- **Eight Approved Enhancements**: Loyalty membership levels, smart bonus campaigns, product batch tracking, advanced fraud detection, achievement badges & monthly challenges, verified product feedback, rule-based reward recommendations, and product authenticity verification.
+- **Four Additional Enhancements** *(distinct from the eight approved enhancements)*: Plain-language code failure messages, dashboard points-to-reward gap indicator, configurable points expiry nudges with auto-suggested redemption, and instant reward preview before redeem.
 
 | Layer | Approved Technology | Rationale |
 | :--- | :--- | :--- |
@@ -115,24 +120,24 @@ TrueReward/
 │       ├── js/
 │       └── img/
 ├── database/
-│   ├── schema.sql            # Complete InnoDB schema (20 tables)
+│   ├── schema.sql            # Complete InnoDB schema (21 tables)
 │   ├── seed.sql              # Non-sensitive demonstration seed data
-│   └── README.md             # DB import & reconciliation instructions
+│   └── README.md             # DB import, allocation & reconciliation instructions
 ├── scripts/                  # One-time protected setup scripts (Phase 3)
 ├── storage/
 │   └── logs/                 # Application error logs (never plaintext codes)
-└── tests/                    # Automated verification tests & test plan (Phase 7)
+└── tests/                    # Automated verification tests & TEST_PLAN.md (Phase 1 / 7)
 ```
 
 ---
 
 ## 4. Database Architecture & Entity-Relationship Diagram
 
-The database (`truereward`) uses **20 InnoDB tables** supporting all core workflows and all **8 approved enhancements**:
+The database (`truereward`) uses **21 InnoDB tables** supporting all core workflows, the **8 approved enhancements**, and the **4 additional enhancements**:
 
 1. **Core Identity & Access**: `users`, `audit_logs`, `rate_limit_buckets`
 2. **Product & Batch Authenticity (Enhancements #3 & #8)**: `products`, `product_batches`, `product_codes`, `product_claims`
-3. **Authoritative Points Wallet**: `points_ledger`
+3. **Authoritative Points Wallet & Expiry Allocation**: `points_ledger`, `points_ledger_allocations`
 4. **Membership Levels (Enhancement #1)**: `membership_tiers`, `customer_memberships`
 5. **Smart Bonus Campaigns (Enhancement #2)**: `campaigns`, `campaign_products`
 6. **Rewards & Recommendations (Core + Enhancement #7)**: `rewards`, `reward_redemptions`
@@ -146,6 +151,7 @@ erDiagram
     membership_tiers ||--o{ customer_memberships : "assigns"
     users ||--o{ product_claims : "submits"
     users ||--o{ points_ledger : "owns"
+    points_ledger ||--o{ points_ledger_allocations : "allocates_debit_to_credit"
     users ||--o{ reward_redemptions : "requests"
     users ||--o{ customer_badges : "earns"
     users ||--o{ customer_challenges : "tracks"
@@ -185,7 +191,8 @@ Beyond single-column foreign keys, `database/schema.sql` enforces cross-table st
 
 - `points_ledger` is **append-only**. Corrections or cancellations never `UPDATE` or `DELETE` historical ledger rows; instead, compensating entries (`redemption_refund`, `claim_reversal`, `admin_adjustment`) are inserted.
 - **Available Balance**: Calculated inside transactions as `COALESCE(SUM(points_delta), 0)` for `user_id` while holding a row-level lock (`SELECT id FROM users WHERE id = ? FOR UPDATE`) to serialize concurrent claims/redemptions for the same customer.
-- **Lifetime Earned Points (Tier Calculation)**: Calculated as `GREATEST(COALESCE(SUM(points_delta), 0), 0)` across `entry_type IN ('claim_base', 'campaign_bonus', 'challenge_reward', 'claim_reversal')`. Redemption debits (`redemption_debit`) and refunds (`redemption_refund`) never reduce or alter lifetime tier points, whereas a `claim_reversal` (negative `points_delta`) deducts the reversed points from `customer_memberships.lifetime_points_cache` and re-evaluates `customer_memberships.tier_id` so invalidated claims cannot leave tier status inflated.
+- **Lifetime Earned Points (Tier Calculation)**: Calculated as `GREATEST(COALESCE(SUM(points_delta), 0), 0)` across `entry_type IN ('claim_base', 'campaign_bonus', 'challenge_reward', 'claim_reversal')`. Redemption debits (`redemption_debit`), refunds (`redemption_refund`), `points_expiry`, and `admin_adjustment` never reduce or inflate lifetime tier points by default, whereas a `claim_reversal` (negative `points_delta`) deducts the reversed points from `customer_memberships.lifetime_points_cache` and re-evaluates `customer_memberships.tier_id` so invalidated claims cannot leave tier status inflated.
+- **Optional Expiry & Partial-Spend Allocation (`points_ledger_allocations`)**: Expiry is **disabled by default** (`POINTS_EXPIRY_DAYS=0`, leaving `expires_at = NULL`). When enabled (`POINTS_EXPIRY_DAYS > 0`), eligible positive earning entries receive `expires_at`, outgoing debits (`redemption_debit`, `claim_reversal`, `points_expiry`, negative `admin_adjustment`) allocate consumed points in FIFO (`expires_at IS NULL ASC, expires_at ASC, created_at ASC, id ASC`) order via `points_ledger_allocations`, and expired unconsumed remainders are written off with append-only `entry_type = 'points_expiry'` entries so balance and expiry calculations stay exact.
 - `balance_after` on each ledger row provides an immutable running audit snapshot.
 - `customer_memberships.lifetime_points_cache` caches net lifetime earned points for fast UI display and is always reconcilable against `points_ledger`.
 
@@ -261,30 +268,63 @@ flowchart TD
 3. Request A marks `status = 'redeemed'`, inserts `product_claims` (also guarded by `UNIQUE KEY uq_product_claims_code`), credits `points_ledger`, and commits.
 4. Request B resumes, reads `status = 'redeemed'`, rolls back without crediting points, and records a `duplicate_claim_attempt` in `fraud_events`.
 
+#### Safe Customer-Facing Code Failure Responses (Additional Enhancement 1)
+
+`ClaimService` maps every verification outcome to a controlled, plain-language customer message using `product_codes`, `product_claims`, `product_batches`, `products`, and `fraud_events` without exposing SQL errors, cryptographic digests/ciphertexts, fraud-threshold rules, or another customer's identity:
+
+| Outcome State | Condition Checked | Customer-Facing Guidance | Privacy & Security Guard |
+| :--- | :--- | :--- | :--- |
+| **Code Not Found** | No matching `code_hmac` in `product_codes` | Plain-language prompt to check characters for typos (excluding `0/O`, `1/I`) and verify the scratch-off panel. | Logs `invalid_code_attempt`; never exposes expected format hints or internal lookup details. |
+| **Inactive Product / Batch** | `products.is_active = 0` or `product_batches.status IN ('inactive','exhausted')` | Explains the product or batch is not currently active for points claims and advises contacting support. | Never discloses internal batch metrics or admin notes. |
+| **Blocked / Recalled** | `product_codes.status IN ('blocked','recalled')` or `product_batches.status = 'recalled'` | Explains the code or batch has been blocked/recalled and directs the customer to official safety/support guidance. | Flags `blocked_code_attempt` or `recalled_batch_attempt`; omits internal fraud scoring. |
+| **Already Redeemed (Own Claim)** | `product_codes.status = 'redeemed'` and `product_claims.user_id = current_user_id` | Confirms the code was already claimed by the customer's own account and shows their own `product_claims.claimed_at` date. | Permitted only when `product_claims.user_id` matches the authenticated customer. |
+| **Already Redeemed (Other Account)** | `product_codes.status = 'redeemed'` and `product_claims.user_id <> current_user_id` | States only that the code has already been redeemed and cannot be claimed again. | Never reveals the other customer's name, email, ID, claim history, or exact redemption timestamp. |
+| **Rate-Limited** | `rate_limit_buckets` threshold exceeded | Plain-language temporary cooldown notice. | Never exposes exact sliding-window thresholds or IP-hash internals. |
+| **Successful Claim** | Active product & batch, eligible unclaimed code | Displays product authenticity confirmation, batch code, base points, any applied campaign bonus, and new balance. | Records claim + ledger entries atomically. |
+
 ### B. Reward Redemption & Cancellation Workflow (`RewardService`)
 
-1. **Redemption (`RewardService::redeem`)**:
+1. **Instant Reward Preview Before Redeem (Additional Enhancement 4)**:
+   - Before final confirmation, the customer UI displays a **read-only informational preview** computed from `points_ledger`, `rewards`, `customer_memberships`, and `membership_tiers`:
+     - Current available balance (`SUM(points_delta)`),
+     - Selected reward cost (`points_cost * quantity`),
+     - Resulting points balance (`available_balance - selected_cost`),
+     - Remaining points needed for the next eligible unaffordable reward (`next_reward.points_cost - resulting_balance`).
+   - Preview **never** deducts points, inserts ledger rows, or reserves `rewards.stock_quantity`.
+2. **Redemption (`RewardService::redeem`)**:
    - Validate authenticated `customer`, CSRF token, positive integer `quantity`, and active reward.
    - `BEGIN TRANSACTION`.
    - Lock customer row: `SELECT id FROM users WHERE id = ? FOR UPDATE` (prevents concurrent redemptions by the same customer from racing on balance).
    - Lock reward row: `SELECT * FROM rewards WHERE id = ? FOR UPDATE` (prevents concurrent customers from overselling `stock_quantity`).
-   - Verify `rewards.is_active = 1`, `stock_quantity >= quantity`, and customer tier meets `min_tier_id` (if set).
+   - **Re-verify** `rewards.is_active = 1`, `stock_quantity >= quantity`, and customer tier meets `min_tier_id` (if set) — gracefully aborting with a clear message if stock, active status, or balance changed since preview.
    - Compute authoritative available balance: `SELECT COALESCE(SUM(points_delta), 0) FROM points_ledger WHERE user_id = ?`.
    - Verify `available_balance >= (points_cost * quantity)`.
    - Decrement stock: `UPDATE rewards SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?`.
    - Insert `reward_redemptions` with `status = 'pending'` and unique `redemption_code`.
    - Insert `points_ledger` entry with `entry_type = 'redemption_debit'`, `points_delta = -(points_cost * quantity)`, `balance_after = available_balance - total_cost`.
+   - If expiry/allocation tracking is active, allocate `total_cost` FIFO against unconsumed positive `points_ledger` credits in `points_ledger_allocations`.
    - Write `audit_logs` (`reward.redeem`) and `COMMIT`.
-2. **Admin Approval & Fulfillment**:
+3. **Admin Approval & Fulfillment**:
    - `pending -> approved` (admin verifies eligibility/availability; logged to `audit_logs`).
    - `approved -> fulfilled` (admin marks shipped/delivered/issued; sets `fulfilled_at`; logged to `audit_logs`).
-3. **Cancellation & Refund (`RewardService::cancel`)**:
+4. **Cancellation & Refund (`RewardService::cancel`)**:
    - Allowed only while `status IN ('pending', 'approved')` (never after `fulfilled`).
    - `BEGIN TRANSACTION`: lock `reward_redemptions` row (`FOR UPDATE`), `users` row (`FOR UPDATE`), and `rewards` row (`FOR UPDATE`).
    - Update `reward_redemptions.status = 'cancelled'`, `cancelled_at = NOW()`.
    - Restore reward inventory: `UPDATE rewards SET stock_quantity = stock_quantity + ? WHERE id = ?`.
    - Compute current balance from `points_ledger` and insert compensating `redemption_refund` entry (`points_delta = +points_spent`).
    - Record `reward.cancel_refund` in `audit_logs` and `COMMIT`.
+
+### C. Customer Dashboard Guidance Workflows
+
+1. **Points-to-Reward Gap Indicator (Additional Enhancement 2)**:
+   - Uses `points_ledger`, `rewards`, `customer_memberships`, and `membership_tiers`.
+   - Filters `rewards` where `is_active = 1`, `stock_quantity > 0`, `min_tier_id` is satisfied by the customer's current tier, and `points_cost > available_balance`.
+   - Ranks by `(points_cost - available_balance) ASC, points_cost ASC, id ASC` and shows the top **1–2** rewards with progress percentage and exact `"X more points"` label (avoiding estimated scan counts because product `base_points` and campaign bonuses vary).
+2. **Points Expiry Nudges & Auto-Suggested Redemption (Additional Enhancement 3)**:
+   - Inactive when `POINTS_EXPIRY_DAYS = 0` (default).
+   - When `POINTS_EXPIRY_DAYS > 0`, sums unconsumed credit remainders (`points_delta - allocated_points`) with `expires_at` within `POINTS_EXPIRY_WARNING_DAYS`.
+   - If expiring points > 0, renders an informational warning banner and suggests the **highest-cost eligible affordable reward** (`is_active = 1`, `stock_quantity > 0`, tier-eligible, `points_cost <= available_balance`, ordered by `points_cost DESC, stock_quantity DESC, id ASC`) with a link to the instant preview page—never auto-redeeming.
 
 ---
 

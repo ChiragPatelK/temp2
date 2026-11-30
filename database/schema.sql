@@ -357,10 +357,12 @@ CREATE TABLE `points_ledger` (
     'redemption_debit',
     'redemption_refund',
     'admin_adjustment',
-    'claim_reversal'
+    'claim_reversal',
+    'points_expiry'
   ) NOT NULL,
   `points_delta` INT NOT NULL,
   `balance_after` INT NOT NULL,
+  `expires_at` DATETIME NULL DEFAULT NULL,
   `reference_type` VARCHAR(40) NOT NULL,
   `reference_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `description` VARCHAR(255) NOT NULL,
@@ -368,6 +370,7 @@ CREATE TABLE `points_ledger` (
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_points_ledger_user_created` (`user_id`, `created_at`),
+  KEY `idx_points_ledger_user_expiry` (`user_id`, `expires_at`, `created_at`),
   KEY `idx_points_ledger_reference` (`reference_type`, `reference_id`),
   KEY `idx_points_ledger_created_by` (`created_by`),
   CONSTRAINT `fk_points_ledger_user`
@@ -380,7 +383,30 @@ CREATE TABLE `points_ledger` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- 13. badges (Enhancement 5: Achievement Badges)
+-- 13. points_ledger_allocations (Tracks FIFO consumption of earning entries)
+--     Supports optional configurable points expiry (disabled by default).
+-- ----------------------------------------------------------------------------
+CREATE TABLE `points_ledger_allocations` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `debit_ledger_id` BIGINT UNSIGNED NOT NULL,
+  `credit_ledger_id` BIGINT UNSIGNED NOT NULL,
+  `allocated_points` INT UNSIGNED NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_points_alloc_debit_credit` (`debit_ledger_id`, `credit_ledger_id`),
+  KEY `idx_points_alloc_credit` (`credit_ledger_id`),
+  CONSTRAINT `fk_points_alloc_debit`
+    FOREIGN KEY (`debit_ledger_id`) REFERENCES `points_ledger` (`id`)
+    ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_points_alloc_credit`
+    FOREIGN KEY (`credit_ledger_id`) REFERENCES `points_ledger` (`id`)
+    ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_points_alloc_positive` CHECK (`allocated_points` > 0),
+  CONSTRAINT `chk_points_alloc_distinct` CHECK (`debit_ledger_id` <> `credit_ledger_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 14. badges (Enhancement 5: Achievement Badges)
 -- ----------------------------------------------------------------------------
 CREATE TABLE `badges` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
