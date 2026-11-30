@@ -2,7 +2,7 @@
 
 A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufacturer to validate factory-issued codes inside sealed packaging, reward verified code claims, prevent code fraud, and manage loyalty operations through an admin portal.
 
-> **Current Project Stage**: **Phase 5 — Twelve Approved Enhancements** *(Completed — awaiting review and approval before starting Phase 6. All 12 approved enhancements—tiers, smart bonus campaigns, batch tracking, fraud detection & review, badges & challenges, verified feedback, rule-based recommendations, authenticity/batch verification, plain-language failure messages, reward-gap indicator, optional expiry nudges/allocations, and instant reward preview—are wired to MySQL/MariaDB alongside Phases 3–4 core functionality; Phase 6 admin analytics charts and audit-log viewer remain sample-only until Phase 6.)*
+> **Current Project Stage**: **Phase 6 — Admin Analytics, Monitoring, Security, Testing & Responsive UI** *(Completed — awaiting review and approval before starting Phase 7. All admin analytics, Chart.js reporting, audit log viewer, fraud monitoring filters, responsive UI improvements, and automated Phase 3–6 test suites are complete.)*
 
 ---
 
@@ -75,7 +75,7 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 5. Open the application in your browser:
    - Customer Sign In / Registration: `http://localhost/TrueReward/public/index.php?page=auth/login`
    - Admin Sign In: `http://localhost/TrueReward/public/index.php?page=admin/login`
-   - *Note*: Authentication, core loyalty workflows, and all 12 approved Phase 5 enhancements are live against MySQL/MariaDB. Phase 6 admin analytics charts and audit-log viewer still use Phase 2 sample data until **Phase 6**.
+   - *Note*: Authentication, core loyalty workflows, all 12 approved enhancements, admin analytics/reporting, fraud monitoring, and the audit log viewer are live against MySQL/MariaDB.
 
 ---
 
@@ -85,9 +85,9 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 - **Phase 2 *(Completed)***: Complete frontend UI (15 customer/auth screens, 13 admin screens, shared Bootstrap 5 design system, Chart.js & `html5-qrcode` integration).
 - **Phase 3 *(Completed)***: Backend foundation and authentication (`Env`, `Database`, `Session`, `Router`, `Request`, `Response`, `View`, `AuthMiddleware`, `GuestMiddleware`, `RoleMiddleware`, `CsrfMiddleware`, `UserModel`, `RateLimitModel`, `AuditLogModel`, `AuthService`, `AuthController`, and CLI `scripts/setup_admin.php`).
 - **Phase 4 *(Completed)***: Core loyalty functionality (admin products/batches CRUD, CSPRNG + HMAC-SHA-256 + AES-256-GCM code generation, pure-PHP ISO/IEC 18004 QR SVG rendering, audited CSV export & reprinting, customer QR/manual claims with row locking and rate limiting, authoritative `points_ledger`, and stock-safe rewards/redemptions).
-- **Phase 5 *(Completed — Awaiting Review)***: Eight approved enhancements plus four additional enhancements (tiers, campaigns, batch tracking, fraud detection, badges & challenges, verified feedback, recommendations, code/batch verification, plain-language failure messages, dashboard reward-gap indicator, configurable expiry nudges/allocations, and instant reward preview).
-- **Phase 6 *(Next — Pending Approval)***: Admin analytics, testing and security (Chart.js reporting backed by real queries, fraud review actions, audit views, automated workflow/concurrency/security tests, and security hardening).
-- **Phase 7**: Documentation and final release (completed `AI_LOG.md`, updated `README.md`/setup guide, final verification report, and release readiness).
+- **Phase 5 *(Completed)***: Eight approved enhancements plus four additional enhancements (tiers, campaigns, batch tracking, fraud detection, badges & challenges, verified feedback, recommendations, code/batch verification, plain-language failure messages, dashboard reward-gap indicator, configurable expiry nudges/allocations, and instant reward preview).
+- **Phase 6 *(Completed — Awaiting Review)***: Admin analytics, testing and security (Chart.js reporting backed by real queries, fraud review actions & filters, paginated audit viewer, automated workflow/concurrency/security tests, security headers/CSV hardening, and responsive UI improvements).
+- **Phase 7 *(Next — Pending Approval)***: Documentation and final release (completed `AI_LOG.md`, updated `README.md`/setup guide, final verification report, and release readiness).
 
 ---
 

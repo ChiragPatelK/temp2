@@ -274,11 +274,11 @@ final class AdminLoyaltyController
                 fputcsv($out, ['serial_number', 'batch_code', 'product_sku', 'verification_code', 'status']);
                 foreach ($res['rows'] as $row) {
                     fputcsv($out, [
-                        $row['serial_number'],
-                        $row['batch_code'],
-                        $row['sku'],
-                        $row['verification_code'],
-                        $row['status'],
+                        Response::csvCell((string)$row['serial_number']),
+                        Response::csvCell((string)$row['batch_code']),
+                        Response::csvCell((string)$row['sku']),
+                        Response::csvCell((string)$row['verification_code']),
+                        Response::csvCell((string)$row['status']),
                     ]);
                 }
                 fclose($out);

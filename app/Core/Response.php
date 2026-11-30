@@ -8,6 +8,24 @@ namespace App\Core;
  */
 final class Response
 {
+    public static function sendSecurityHeaders(): void
+    {
+        if (!headers_sent()) {
+            header('X-Content-Type-Options: nosniff');
+            header('X-Frame-Options: SAMEORIGIN');
+            header('Referrer-Policy: strict-origin-when-cross-origin');
+            header('Permissions-Policy: camera=(self), geolocation=()');
+        }
+    }
+
+    public static function csvCell(string $value): string
+    {
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $value;
+        }
+        return $value;
+    }
+
     public static function redirect(string $url, int $status = 302): void
     {
         if (!headers_sent()) {

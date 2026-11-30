@@ -161,11 +161,19 @@ final class AdminEnhancementsController
 
     public function fraud(Request $request): void
     {
+        $filters = [
+            'event_type' => $request->query('event_type', 'all') ?? 'all',
+            'review_status' => $request->query('review_status', 'all') ?? 'all',
+            'date_from' => $request->query('date_from', '') ?? '',
+            'date_to' => $request->query('date_to', '') ?? '',
+        ];
+
         View::render('admin/fraud.php', 'admin_layout.php', [
             'pageTitle' => 'Fraud Monitoring & Review Queue',
             'pageSubtitle' => 'Review flagged anomalies without automated bans',
             'activeNav' => 'fraud',
-            'fraudEvents' => $this->fraudEvents->allAdmin(150),
+            'fraudEvents' => $this->fraudEvents->queryAdmin($filters, 150),
+            'filters' => $filters,
         ]);
     }
 

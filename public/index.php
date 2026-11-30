@@ -4,6 +4,7 @@
  */
 declare(strict_types=1);
 
+use App\Controllers\Admin\AdminAnalyticsController;
 use App\Controllers\Admin\AdminEnhancementsController;
 use App\Controllers\Admin\AdminLoyaltyController;
 use App\Controllers\Admin\AdminPortalController;
@@ -35,6 +36,7 @@ use App\Models\RateLimitModel;
 use App\Models\RedemptionModel;
 use App\Models\RewardModel;
 use App\Models\UserModel;
+use App\Services\AdminAnalyticsService;
 use App\Services\AuthService;
 use App\Services\BatchCodeService;
 use App\Services\ClaimService;
@@ -49,6 +51,7 @@ use App\Services\RecommendationService;
 use App\Services\RewardService;
 
 $config = require dirname(__DIR__) . '/app/Core/bootstrap.php';
+Response::sendSecurityHeaders();
 
 try {
     Request::assertValidIpHashKey((string)($config['app']['ip_hash_key'] ?? ''));
@@ -154,6 +157,8 @@ $adminEnhancements = new AdminEnhancementsController(
     $audit,
     $config['loyalty']
 );
+$adminAnalyticsService = new AdminAnalyticsService($pdo);
+$adminAnalytics = new AdminAnalyticsController($adminAnalyticsService, $audit);
 $customerPortal = new CustomerPortalController();
 $adminPortal = new AdminPortalController();
 
@@ -231,7 +236,10 @@ $router->post('admin/rewards/save',  [$adminLoyalty, 'saveReward'],            $
 $router->get('admin/redemptions',    [$adminLoyalty, 'redemptions'],           $adminGuards);
 $router->post('admin/redemptions/status', [$adminLoyalty, 'transitionRedemption'], $adminPostGuards);
 
-// Phase 5 Admin Enhancement Routes
+// Phase 5 & Phase 6 Admin Routes
+$router->get('admin/dashboard',        [$adminAnalytics, 'dashboard'],          $adminGuards);
+$router->get('admin/analytics/export', [$adminAnalytics, 'exportCsv'],          $adminGuards);
+$router->get('admin/audit-log',        [$adminAnalytics, 'auditLog'],           $adminGuards);
 $router->get('admin/campaigns',        [$adminEnhancements, 'campaigns'],      $adminGuards);
 $router->post('admin/campaigns/save',  [$adminEnhancements, 'saveCampaign'],   $adminPostGuards);
 $router->get('admin/fraud',            [$adminEnhancements, 'fraud'],          $adminGuards);
@@ -239,16 +247,5 @@ $router->post('admin/fraud/review',    [$adminEnhancements, 'reviewFraud'],    $
 $router->get('admin/feedback',         [$adminEnhancements, 'feedback'],       $adminGuards);
 $router->post('admin/feedback/toggle', [$adminEnhancements, 'toggleFeedback'], $adminPostGuards);
 $router->get('admin/customers',        [$adminEnhancements, 'customers'],      $adminGuards);
-
-// Remaining Phase 6 Admin screens (analytics & audit log)
-$adminSamplePages = [
-    'admin/dashboard' => ['view' => 'admin/dashboard.php', 'nav' => 'dashboard', 'title' => 'Admin Dashboard', 'subtitle' => 'Loyalty operations, batch code velocity & suspicious activity overview', 'charts' => true],
-    'admin/audit-log' => ['view' => 'admin/audit_log.php', 'nav' => 'audit',     'title' => 'Audit Log', 'subtitle' => 'Immutable security, export, reprint, and administrative trail'],
-];
-foreach ($adminSamplePages as $pageKey => $meta) {
-    $router->get($pageKey, static function (Request $req) use ($adminPortal, $meta): void {
-        $adminPortal->show($req, $meta['view'], $meta);
-    }, $adminGuards);
-}
 
 $router->dispatch($request);

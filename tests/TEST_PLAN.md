@@ -14,10 +14,11 @@ This document defines the verification strategy for **TrueReward**, clearly dist
 ### Completed in Phase 1 (Executed)
 - **MariaDB Clean Schema & Seed Import**: Imported `database/schema.sql` and `database/seed.sql` into XAMPP `10.4.32-MariaDB` (`truereward`), verifying tables, foreign keys (including composite FKs), unique constraints, indexes, and seed row counts.
 
-### Completed Automated Suites (Phases 3–5)
-- `tests/phase3_auth_test.php`: Authentication, CSRF, RBAC, lockout, and `setup_admin.php` security checks (`19/19` passed on clean DB state).
+### Completed Automated Suites (Phases 3–6)
+- `tests/phase3_auth_test.php`: Authentication, CSRF, RBAC, lockout, and `setup_admin.php` security checks (`19/19` passed).
 - `tests/phase4_loyalty_test.php`: Core loyalty, cryptographic keys, concurrency races (`FOR UPDATE`), tier eligibility, export/reprint locking, and batch generation locking (`18/18` passed).
-- `tests/phase5_enhancements_test.php`: All 12 approved enhancements including campaign stacking limits & concurrency, tier progression, challenge/badge deduplication, challenge-reward clawbacks (unspent, partially spent, entirely spent) on claim reversal, actual concurrent points expiry, expiry fail-closed error handling & grandfathering, standalone `Verify Authenticity Only`, expiry nudges/FIFO allocations, claim-reversal deficit, recommendations, fraud flagging/review authorization, verified feedback, and live HTTP routes (`16/16` passed).
+- `tests/phase5_enhancements_test.php`: All 12 approved enhancements including campaign stacking limits & concurrency, tier progression, challenge/badge deduplication, challenge-reward clawbacks, concurrent points expiry & fail-closed behavior, standalone `Verify Authenticity Only`, and live HTTP routes (`16/16` passed).
+- `tests/phase6_analytics_security_test.php`: Admin analytics KPIs, date filters, Chart.js JSON payloads, CSV formula-injection guard & audited KPI export, audit log pagination/filters, fraud filters, HTTP security headers, and RBAC `403` guards (`5/5` passed).
 
 ### Planned Automated Tests (To Be Built in PHP — Phases 6–7)
 - Cryptographic unit tests (`CryptoCodeService`: CSPRNG entropy, canonicalization, HMAC lookup, AES-256-GCM decrypt + AAD tamper failure).

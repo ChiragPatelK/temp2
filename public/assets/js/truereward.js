@@ -373,12 +373,18 @@
   }
 
   /* ------------------------------------------------------------------------
-     8. Admin Dashboard Chart.js Visualizations
+     8. Admin Dashboard Chart.js Visualizations (Real DB JSON Payloads)
      ------------------------------------------------------------------------ */
   function initAdminCharts() {
-    var claimsCanvas = qs('#chart-weekly-claims');
-    var categoryCanvas = qs('#chart-category-share');
-    if (!claimsCanvas && !categoryCanvas) return;
+    var dataEl = qs('#tr-analytics-data');
+    if (!dataEl) return;
+
+    var payload = null;
+    try {
+      payload = JSON.parse(dataEl.textContent || '{}');
+    } catch (e) {
+      return;
+    }
 
     if (typeof window.Chart === 'undefined') {
       qsa('[data-tr-chart-fallback]').forEach(function (el) {
@@ -387,60 +393,138 @@
       return;
     }
 
-    if (claimsCanvas) {
-      new window.Chart(claimsCanvas.getContext('2d'), {
-        type: 'bar',
-        data: {
-          labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-          datasets: [
-            {
-              label: 'Verified Code Claims',
-              data: [42, 56, 49, 68, 74, 91, 63],
-              backgroundColor: '#0F5C4D',
-              borderRadius: 8
-            },
-            {
-              label: 'Reward Redemptions',
-              data: [11, 14, 12, 19, 22, 27, 18],
-              backgroundColor: '#F2A93B',
-              borderRadius: 8
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { position: 'bottom' }
-          },
-          scales: {
-            y: { beginAtZero: true, grid: { color: '#E3E8E4' } },
-            x: { grid: { display: false } }
-          }
-        }
-      });
+    function showEmpty(key, canvas) {
+      var emptyEl = qs('[data-tr-chart-empty="' + key + '"]');
+      if (emptyEl) emptyEl.classList.remove('d-none');
+      if (canvas && canvas.parentElement) canvas.parentElement.classList.add('d-none');
     }
 
-    if (categoryCanvas) {
-      new window.Chart(categoryCanvas.getContext('2d'), {
-        type: 'doughnut',
-        data: {
-          labels: ['Beverages', 'Personal Care', 'Home Care'],
-          datasets: [{
-            data: [54, 31, 15],
-            backgroundColor: ['#0F5C4D', '#F2A93B', '#5B6B65'],
-            borderWidth: 2,
-            borderColor: '#FFFFFF'
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { position: 'bottom' }
+    function sumArr(arr) {
+      return (arr || []).reduce(function (acc, v) { return acc + Number(v || 0); }, 0);
+    }
+
+    var trends = payload.trends || {};
+    var trendsCanvas = qs('#chart-claims-trends');
+    if (trendsCanvas) {
+      var hasTrends = (trends.labels || []).length > 0 && (sumArr(trends.claims) + sumArr(trends.registrations) + sumArr(trends.engaged_customers)) > 0;
+      if (!hasTrends) {
+        showEmpty('trends', trendsCanvas);
+      } else {
+        new window.Chart(trendsCanvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: trends.labels,
+            datasets: [
+              { label: 'Claims', data: trends.claims, backgroundColor: '#0F5C4D', borderRadius: 6 },
+              { label: 'Engaged Customers', data: trends.engaged_customers, backgroundColor: '#5B6B65', borderRadius: 6 },
+              { label: 'Registrations', data: trends.registrations, backgroundColor: '#F2A93B', borderRadius: 6 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } },
+            scales: { y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#E3E8E4' } }, x: { grid: { display: false } } }
           }
-        }
-      });
+        });
+      }
+    }
+
+    var pointsCanvas = qs('#chart-points-economy');
+    if (pointsCanvas) {
+      var hasPoints = (trends.labels || []).length > 0 && (sumArr(trends.points_earned) + sumArr(trends.points_redeemed)) > 0;
+      if (!hasPoints) {
+        showEmpty('points', pointsCanvas);
+      } else {
+        new window.Chart(pointsCanvas.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels: trends.labels,
+            datasets: [
+              { label: 'Points Earned', data: trends.points_earned, borderColor: '#0F5C4D', backgroundColor: 'rgba(15, 92, 77, 0.12)', tension: 0.3, fill: true },
+              { label: 'Points Redeemed', data: trends.points_redeemed, borderColor: '#F2A93B', backgroundColor: 'rgba(242, 169, 59, 0.12)', tension: 0.3, fill: true }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } },
+            scales: { y: { beginAtZero: true, grid: { color: '#E3E8E4' } }, x: { grid: { display: false } } }
+          }
+        });
+      }
+    }
+
+    var camp = payload.campaigns || {};
+    var campCanvas = qs('#chart-campaigns');
+    if (campCanvas) {
+      var hasCamp = (camp.labels || []).length > 0 && (sumArr(camp.claims) + sumArr(camp.bonus)) > 0;
+      if (!hasCamp) {
+        showEmpty('campaigns', campCanvas);
+      } else {
+        new window.Chart(campCanvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: camp.labels,
+            datasets: [
+              { label: 'Claims', data: camp.claims, backgroundColor: '#0F5C4D', borderRadius: 6 },
+              { label: 'Bonus Points', data: camp.bonus, backgroundColor: '#F2A93B', borderRadius: 6 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } },
+            scales: { y: { beginAtZero: true, grid: { color: '#E3E8E4' } }, x: { grid: { display: false } } }
+          }
+        });
+      }
+    }
+
+    var tiers = payload.tiers || {};
+    var tiersCanvas = qs('#chart-tiers');
+    if (tiersCanvas) {
+      var hasTiers = (tiers.labels || []).length > 0 && sumArr(tiers.values) > 0;
+      if (!hasTiers) {
+        showEmpty('tiers', tiersCanvas);
+      } else {
+        new window.Chart(tiersCanvas.getContext('2d'), {
+          type: 'doughnut',
+          data: {
+            labels: tiers.labels,
+            datasets: [{
+              data: tiers.values,
+              backgroundColor: ['#8D5524', '#6C757D', '#D4A017', '#0F5C4D'],
+              borderWidth: 2,
+              borderColor: '#FFFFFF'
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+        });
+      }
+    }
+
+    var cats = payload.categories || {};
+    var catCanvas = qs('#chart-category-share');
+    if (catCanvas) {
+      var hasCats = (cats.labels || []).length > 0 && sumArr(cats.values) > 0;
+      if (!hasCats) {
+        showEmpty('categories', catCanvas);
+      } else {
+        new window.Chart(catCanvas.getContext('2d'), {
+          type: 'doughnut',
+          data: {
+            labels: cats.labels,
+            datasets: [{
+              data: cats.values,
+              backgroundColor: ['#0F5C4D', '#F2A93B', '#5B6B65', '#2A7B6A'],
+              borderWidth: 2,
+              borderColor: '#FFFFFF'
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+        });
+      }
     }
   }
 

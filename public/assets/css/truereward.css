@@ -41,6 +41,7 @@ body {
   color: var(--tr-text);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 
 /* Accessible skip link & focus states */
@@ -184,6 +185,16 @@ textarea.form-control {
   color: #FFFFFF;
 }
 
+.btn:active {
+  transform: translateY(1px);
+}
+.btn:disabled,
+.btn.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .btn-sm {
   min-height: var(--tr-touch-min);
   padding: 0.4rem 0.85rem;
@@ -239,12 +250,15 @@ textarea.form-control {
   height: 36px;
 }
 
-/* Demo Notice Banner */
+/* Session / Status Banner */
 .tr-demo-banner {
   background-color: #14201C;
   color: #FFFFFF;
-  font-size: 0.78rem;
-  padding: 0.35rem 0.75rem;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  padding: 0.4rem 0.75rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
 }
 .tr-demo-banner a {
   color: var(--tr-accent);
@@ -260,15 +274,22 @@ textarea.form-control {
 
 .tr-customer-container {
   width: 100%;
-  max-width: 480px;
+  max-width: 540px;
   margin: 0 auto;
-  padding: 1rem 1rem 1.5rem;
+  padding: 0.9rem 0.9rem 1.5rem;
 }
 
 @media (min-width: 768px) {
   .tr-customer-container {
-    max-width: 720px;
+    max-width: 740px;
     padding: 1.25rem 1.5rem 2rem;
+  }
+}
+
+@media (min-width: 992px) {
+  .tr-customer-container {
+    max-width: 960px;
+    padding: 1.5rem 2rem 2.25rem;
   }
 }
 
@@ -281,14 +302,15 @@ textarea.form-control {
 }
 
 .tr-customer-topbar-inner {
-  max-width: 720px;
+  max-width: 960px;
   margin: 0 auto;
   min-height: 60px;
   padding: 0.5rem 1rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem 0.75rem;
 }
 
 .tr-brand-mark {
@@ -423,18 +445,46 @@ textarea.form-control {
 .tr-admin-topbar {
   background-color: var(--tr-surface);
   border-bottom: 1px solid var(--tr-border);
-  min-height: 68px;
-  padding: 0.75rem 1.5rem;
+  min-height: 64px;
+  padding: 0.75rem 1rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem 1rem;
 }
 
 .tr-admin-content {
-  padding: 1.5rem;
-  max-width: 1440px;
+  padding: 1rem;
+  max-width: 1600px;
   width: 100%;
+  min-width: 0;
+}
+
+.tr-chart-box {
+  position: relative;
+  height: 230px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .tr-admin-topbar {
+    padding: 0.75rem 1.5rem;
+  }
+  .tr-admin-content {
+    padding: 1.5rem;
+  }
+  .tr-chart-box {
+    height: 270px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .modal-dialog {
+    margin: 0.75rem auto;
+    max-width: calc(100vw - 1.5rem);
+  }
 }
 
 .tr-admin-nav-link {
