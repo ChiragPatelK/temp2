@@ -63,6 +63,42 @@ $submittedCode = $res['display_code'] ?? '';
   </div>
 </section>
 
+<?php elseif ($state === 'verified_unclaimed'): ?>
+<section class="tr-card p-4 mb-3" role="status">
+  <div class="text-center mb-3">
+    <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2" style="width: 56px; height: 56px; background-color: var(--tr-soft-green); color: var(--tr-primary);">
+      <?= tr_icon('shield', 'tr-icon-xl') ?>
+    </div>
+    <h1 class="h4 fw-bold mb-1">Valid Factory-Issued Code (Unclaimed)</h1>
+    <p class="small text-tr-muted mb-0">No points were awarded because you chose read-only authenticity verification.</p>
+  </div>
+
+  <div class="tr-card-soft p-3 mb-3">
+    <div class="small text-tr-muted">Product &amp; Batch Status</div>
+    <div class="fw-bold"><?= e($res['product_name'] ?? 'Product') ?></div>
+    <div class="small text-tr-muted">SKU: <?= e($res['sku'] ?? '') ?> &middot; Batch: <?= e($res['batch_code'] ?? '') ?> (<?= e(ucfirst((string)($res['batch_status'] ?? 'active'))) ?>)</div>
+    <div class="small text-tr-primary fw-semibold mt-1">Eligible for +<?= e(number_format((int)($res['base_points'] ?? 0))) ?> base points when claimed</div>
+  </div>
+
+  <div class="alert border-0 p-3 small mb-3" style="background-color: #F6F7F4; border: 1px solid var(--tr-border) !important; border-radius: 12px;">
+    <div class="fw-semibold mb-1 d-flex align-items-center gap-1">
+      <?= tr_icon('shield', 'tr-icon text-tr-primary') ?>
+      <span>Verification Scope Notice</span>
+    </div>
+    <p class="mb-0 text-tr-muted">This check confirms the code exists in TrueReward's factory-issued records and is currently unclaimed under an active product and batch. It does not prove retail purchase, physical packaging integrity, or that a physical product has not been copied or tampered with.</p>
+  </div>
+
+  <div class="d-grid gap-2">
+    <form method="post" action="index.php?page=customer/claims" class="m-0">
+      <?= tr_csrf_field() ?>
+      <input type="hidden" name="channel" value="manual_entry">
+      <input type="hidden" name="code" value="<?= e($res['display_code'] ?? '') ?>">
+      <button type="submit" class="btn btn-tr-primary w-100">Claim Points for This Code Now</button>
+    </form>
+    <a href="<?= e(tr_url('customer/claim-manual')) ?>" class="btn btn-tr-outline">Check Another Code</a>
+  </div>
+</section>
+
 <?php elseif ($state === 'invalid'): ?>
 <section class="tr-card p-4 mb-3" role="alert">
   <div class="text-center mb-3">

@@ -186,10 +186,12 @@ final class CampaignModel
                   AND (c.min_tier_id IS NULL OR COALESCE(mt.sort_order, 1) <= :tier_sort)
                   AND (
                     c.max_claims_per_user IS NULL OR
-                    (SELECT COUNT(*) FROM product_claims pc
+                    (SELECT COUNT(DISTINCT pc.id)
+                     FROM product_claims pc
+                     LEFT JOIN product_claim_campaigns pcc ON pcc.product_claim_id = pc.id
                      WHERE pc.user_id = :uid
-                       AND pc.campaign_id = c.id
-                       AND pc.claim_status <> "reversed") < c.max_claims_per_user
+                       AND pc.claim_status <> "reversed"
+                       AND (pcc.campaign_id = c.id OR pc.campaign_id = c.id)) < c.max_claims_per_user
                   )
                 ORDER BY c.priority ASC, c.id DESC';
         $stmt = $this->pdo->prepare($sql);

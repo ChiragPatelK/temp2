@@ -389,6 +389,154 @@ ENV;
         && $pFb['status'] === 200 && $pRew['status'] === 200 && str_contains($pRew['body'], 'Recommended For You')
         && $aCamp['status'] === 200 && $aFraud['status'] === 200 && $aFb['status'] === 200 && $aCust['status'] === 200
     );
+
+    // 9. Fraud review authorization: customer cannot POST admin/fraud/review (403 Forbidden)
+    $manualC = httpRequest('http://127.0.0.1:8089/index.php?page=customer/claim-manual', 'GET', [], $cookieCust);
+    $custCsrf = extractCsrf($manualC['body']);
+    $custFraudPost = httpRequest('http://127.0.0.1:8089/index.php?page=admin/fraud/review', 'POST', [
+        '_csrf_token' => $custCsrf,
+        'event_id' => 1,
+        'review_status' => 'dismissed',
+        'resolution_notes' => 'Unauthorized',
+    ], $cookieCust);
+    $auditFraudCnt = (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE actor_user_id = {$adminId} AND action = 'fraud.review'")->fetchColumn();
+    recordTest(
+        'Fraud review authorization blocks customer (403) and admin review writes audit_logs',
+        $custFraudPost['status'] === 403 && $auditFraudCnt >= 1
+    );
+
+    // 10. Standalone Authenticity Verification (verifyCodeOnly + HTTP POST customer/verify)
+    $verifyUnclaimedCode = $codes[4];
+    $balBeforeVerify = $ledgerSvc->getSummary($cust1Id)['available_points'];
+    $vPost = httpRequest('http://127.0.0.1:8089/index.php?page=customer/verify', 'POST', [
+        '_csrf_token' => $custCsrf,
+        'code' => $verifyUnclaimedCode,
+    ], $cookieCust);
+    $vResultPage = httpRequest('http://127.0.0.1:8089/index.php?page=customer/claim-result', 'GET', [], $cookieCust);
+    $balAfterVerify = $ledgerSvc->getSummary($cust1Id)['available_points'];
+    $vRow = $codesModel->findByHmacForUpdate($crypto->computeHmac($verifyUnclaimedCode));
+    $vOther = $claimSvcDefault->verifyCodeOnly($cust2Id, $codes[0], $ipHash);
+    $vInvalid = $claimSvcDefault->verifyCodeOnly($cust1Id, '2222-3333-4444-5555-9999', $ipHash);
+
+    recordTest(
+        'Standalone Verify Authenticity Only checks factory code/batch without awarding points or leaking other user info',
+        $vPost['status'] === 302
+        && str_contains($vResultPage['body'], 'Valid Factory-Issued Code (Unclaimed)')
+        && $balAfterVerify === $balBeforeVerify
+        && $vRow !== null && in_array($vRow['status'], ['generated', 'printed'], true)
+        && $vOther['state'] === 'redeemed_other' && empty($vOther['claimed_at'])
+        && $vInvalid['state'] === 'invalid'
+    );
+
+    // 11. Stacked campaign usage limits enforced independently & concurrently
+    $cust4Id = $usersModel->createCustomer("P5 Cust4 {$uidTag}", "p5.c4.{$uidTag}@test.local", null, password_hash('CustPass123!', PASSWORD_DEFAULT));
+    $createdIds['user_ids'][] = $cust4Id;
+    $cStackA = $campaignModel->create("P5 StackA {$uidTag}", 'Cap 1', 'bonus_points', 40, false, '2026-01-01 00:00:00', '2028-01-01 00:00:00', 2, 1, 1, true, $adminId, [$prodId]);
+    $cStackB = $campaignModel->create("P5 StackB {$uidTag}", 'Cap 2', 'bonus_points', 30, false, '2026-01-01 00:00:00', '2028-01-01 00:00:00', 3, 1, 2, true, $adminId, [$prodId]);
+    $createdIds['campaign_ids'][] = $cStackA;
+    $createdIds['campaign_ids'][] = $cStackB;
+
+    $stackWorkerScript = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'tr_p5_stack_worker_' . getmypid() . '.php';
+    $stackWorkerCode = <<<'PHP'
+<?php
+require $argv[1] . '/app/Core/bootstrap.php';
+$config = require $argv[1] . '/config/app.php';
+$pdo = \App\Core\Database::connect($config['db']);
+$crypto = new \App\Services\CryptoCodeService($config['crypto']['code_hmac_key'], $config['crypto']['code_encryption_key'], $config['crypto']['code_key_version']);
+$ledger = new \App\Models\LedgerModel($pdo);
+$svc = new \App\Services\ClaimService(
+    $pdo,
+    new \App\Models\ProductCodeModel($pdo),
+    new \App\Models\ClaimModel($pdo),
+    $ledger,
+    new \App\Models\RateLimitModel($pdo),
+    new \App\Models\FraudEventModel($pdo),
+    $crypto,
+    $config['security'],
+    ['campaign_stacking_enabled' => true, 'points_expiry_days' => 0]
+);
+$res = $svc->claimCode((int)$argv[2], $argv[3], 'manual_entry', $argv[4], 'StackWorker');
+echo ($res['state'] === 'success' ? 'OK:' . $res['bonus_points'] : $res['state']) . "\n";
+PHP;
+    file_put_contents($stackWorkerScript, $stackWorkerCode);
+
+    $sw1 = proc_open(sprintf('"%s" "%s" "%s" %d "%s" "%s"', PHP_BINARY, $stackWorkerScript, $baseDir, $cust4Id, $codes[5], $ipHash), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $swp1);
+    $sw2 = proc_open(sprintf('"%s" "%s" "%s" %d "%s" "%s"', PHP_BINARY, $stackWorkerScript, $baseDir, $cust4Id, $codes[6], $ipHash), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $swp2);
+    $swOut1 = trim((string)stream_get_contents($swp1[1]));
+    $swOut2 = trim((string)stream_get_contents($swp2[1]));
+    proc_close($sw1);
+    proc_close($sw2);
+    @unlink($stackWorkerScript);
+
+    $stackACount = (int)$pdo->query("SELECT COUNT(*) FROM product_claim_campaigns pcc INNER JOIN product_claims pc ON pc.id = pcc.product_claim_id WHERE pc.user_id = {$cust4Id} AND pcc.campaign_id = {$cStackA}")->fetchColumn();
+    $stackBCount = (int)$pdo->query("SELECT COUNT(*) FROM product_claim_campaigns pcc INNER JOIN product_claims pc ON pc.id = pcc.product_claim_id WHERE pc.user_id = {$cust4Id} AND pcc.campaign_id = {$cStackB}")->fetchColumn();
+    recordTest(
+        'Concurrent stacked claims enforce max_claims_per_user independently per campaign',
+        str_starts_with($swOut1, 'OK:') && str_starts_with($swOut2, 'OK:') && $stackACount === 1 && $stackBCount === 2,
+        "w1={$swOut1}, w2={$swOut2}, stackA={$stackACount}, stackB={$stackBCount}"
+    );
+
+    // 12. Challenge reward reversal when qualifying claim is reversed
+    // cust4Id now has 2 Beverage claims -> challenge $chId (+150 challenge_reward) was awarded!
+    $cust4ChBefore = $pdo->query("SELECT status FROM customer_challenges WHERE user_id = {$cust4Id} AND challenge_id = {$chId}")->fetchColumn();
+    $cust4ClaimRow = $claimsModel->findByCodeId((int)$exp['rows'][5]['id']);
+    $cust4Awarded = (int)$pdo->query("SELECT total_points_awarded FROM product_claims WHERE id = " . (int)$cust4ClaimRow['id'])->fetchColumn();
+    $cust4BalBeforeRev = $ledgerSvc->getSummary($cust4Id)['available_points'];
+    $revChRes = $ledgerSvc->reverseClaim($pdo, $claimsModel, $membershipSvc, $audit, (int)$cust4ClaimRow['id'], $adminId, 'Challenge reversal test', $ipHash, $bcModel);
+    $cust4ChAfter = $pdo->query("SELECT status FROM customer_challenges WHERE user_id = {$cust4Id} AND challenge_id = {$chId}")->fetchColumn();
+    $histChCreditCount = (int)$pdo->query("SELECT COUNT(*) FROM points_ledger WHERE user_id = {$cust4Id} AND entry_type = 'challenge_reward' AND reference_id = {$chId}")->fetchColumn();
+    $histChClawbackCount = (int)$pdo->query("SELECT COUNT(*) FROM points_ledger WHERE user_id = {$cust4Id} AND entry_type = 'admin_adjustment' AND reference_type = 'challenge' AND reference_id = {$chId} AND points_delta = -150")->fetchColumn();
+
+    recordTest(
+        'Reversing qualifying claim reverts challenge to in_progress and appends compensating clawback without deleting history',
+        $cust4ChBefore === 'rewarded' && !empty($revChRes['ok']) && $revChRes['challenge_clawback'] === 150
+        && $cust4ChAfter === 'in_progress' && $histChCreditCount === 1 && $histChClawbackCount === 1
+        && $ledgerSvc->getSummary($cust4Id)['available_points'] === ($cust4BalBeforeRev - $cust4Awarded - 150)
+    );
+
+    // 13. Actual points expiry + concurrent duplicate expiry prevention + grandfathered points + redeem expiry check
+    $cust5Id = $usersModel->createCustomer("P5 Cust5 {$uidTag}", "p5.c5.{$uidTag}@test.local", null, password_hash('CustPass123!', PASSWORD_DEFAULT));
+    $createdIds['user_ids'][] = $cust5Id;
+    // 100 grandfathered points (expires_at = NULL) + 80 past-due points (expires_at = yesterday)
+    $ledgerModel->insertEntry($cust5Id, 'claim_base', 100, 100, 'test_grandfather', null, 'Grandfathered points', $cust5Id, 0, null);
+    $ledgerModel->insertEntry($cust5Id, 'claim_base', 80, 180, 'test_expired', null, 'Expired points', $cust5Id, 0, date('Y-m-d H:i:s', strtotime('-1 day')));
+
+    $expUserScript = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'tr_p5_expire_worker_' . getmypid() . '.php';
+    $expUserCode = <<<'PHP'
+<?php
+require $argv[1] . '/app/Core/bootstrap.php';
+$config = require $argv[1] . '/config/app.php';
+$pdo = \App\Core\Database::connect($config['db']);
+$svc = new \App\Services\LedgerService(new \App\Models\LedgerModel($pdo));
+echo $svc->expireDuePointsForUser($pdo, (int)$argv[2], 14) . "\n";
+PHP;
+    file_put_contents($expUserScript, $expUserCode);
+
+    $ew1 = proc_open(sprintf('"%s" "%s" "%s" %d', PHP_BINARY, $expUserScript, $baseDir, $cust5Id), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $ewp1);
+    $ew2 = proc_open(sprintf('"%s" "%s" "%s" %d', PHP_BINARY, $expUserScript, $baseDir, $cust5Id), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $ewp2);
+    $ewOut1 = (int)trim((string)stream_get_contents($ewp1[1]));
+    $ewOut2 = (int)trim((string)stream_get_contents($ewp2[1]));
+    proc_close($ew1);
+    proc_close($ew2);
+    @unlink($expUserScript);
+
+    $expEntryCount = (int)$pdo->query("SELECT COUNT(*) FROM points_ledger WHERE user_id = {$cust5Id} AND entry_type = 'points_expiry'")->fetchColumn();
+    $cust5BalAfterExp = $ledgerSvc->getSummary($cust5Id)['available_points'];
+
+    // Also test RewardService::redeem() settles due expired points inside transaction before checking balance
+    $ledgerModel->insertEntry($cust5Id, 'claim_base', 60, 160, 'test_expired2', null, 'Second expired points', $cust5Id, 0, date('Y-m-d H:i:s', strtotime('-1 hour')));
+    $rewardSvcWithExp = new RewardService($pdo, $rewardsModel, $redemptionsModel, $ledgerModel, $audit, ['points_expiry_days' => 14]);
+    $rw150 = $rewardsModel->create("P5 150pt {$uidTag}", 'Voucher', '150 pts', 150, 5, 1, true, $adminId);
+    $createdIds['reward_ids'][] = $rw150;
+    // Customer has 100 grandfathered + 60 expired = 160 raw, but 60 expires inside redeem() -> only 100 left -> 150-pt redeem must fail!
+    $redAfterExp = $rewardSvcWithExp->redeem($cust5Id, $rw150, 1, 'Should expire 60 first', $ipHash);
+
+    recordTest(
+        'Concurrent points expiry deducts expired points once, preserves grandfathered points, and blocks spending expired points on redeem',
+        ($ewOut1 + $ewOut2) === 80 && $expEntryCount === 1 && $cust5BalAfterExp === 100
+        && !$redAfterExp['ok'] && $ledgerSvc->getSummary($cust5Id)['available_points'] === 100,
+        "w1={$ewOut1}, w2={$ewOut2}, balAfterExp={$cust5BalAfterExp}"
+    );
 } finally {
     if ($serverProc !== null) {
         proc_terminate($serverProc);

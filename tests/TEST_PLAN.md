@@ -15,9 +15,9 @@ This document defines the verification strategy for **TrueReward**, clearly dist
 - **MariaDB Clean Schema & Seed Import**: Imported `database/schema.sql` and `database/seed.sql` into XAMPP `10.4.32-MariaDB` (`truereward`), verifying tables, foreign keys (including composite FKs), unique constraints, indexes, and seed row counts.
 
 ### Completed Automated Suites (Phases 3–5)
-- `tests/phase3_auth_test.php`: Authentication, CSRF, RBAC, lockout, and `setup_admin.php` security checks (`18/19` passed on latest regression run; non-TTY `setup_admin.php` check skipped/refused when an existing admin row is present).
+- `tests/phase3_auth_test.php`: Authentication, CSRF, RBAC, lockout, and `setup_admin.php` security checks (`19/19` passed on clean DB state).
 - `tests/phase4_loyalty_test.php`: Core loyalty, cryptographic keys, concurrency races (`FOR UPDATE`), tier eligibility, export/reprint locking, and batch generation locking (`18/18` passed).
-- `tests/phase5_enhancements_test.php`: All 12 approved enhancements including campaign stacking/priority, tier progression, challenge/badge deduplication, expiry nudges/FIFO allocations, claim-reversal deficit, recommendations, fraud flagging/review, verified feedback, and live HTTP routes (`9/9` passed).
+- `tests/phase5_enhancements_test.php`: All 12 approved enhancements including campaign stacking limits & concurrency, tier progression, challenge/badge deduplication, challenge-reward clawback on claim reversal, actual concurrent points expiry & grandfathering, standalone `Verify Authenticity Only`, expiry nudges/FIFO allocations, claim-reversal deficit, recommendations, fraud flagging/review authorization, verified feedback, and live HTTP routes (`14/14` passed).
 
 ### Planned Automated Tests (To Be Built in PHP — Phases 6–7)
 - Cryptographic unit tests (`CryptoCodeService`: CSPRNG entropy, canonicalization, HMAC lookup, AES-256-GCM decrypt + AAD tamper failure).

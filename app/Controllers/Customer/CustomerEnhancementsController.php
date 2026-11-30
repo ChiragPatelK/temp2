@@ -50,6 +50,10 @@ final class CustomerEnhancementsController
     {
         $user = Session::user();
         $userId = (int)($user['id'] ?? 0);
+        $expiryDays = max(0, (int)($this->loyaltyConfig['points_expiry_days'] ?? 0));
+        if ($expiryDays > 0) {
+            $this->ledgerService->expireDuePoints($userId, $expiryDays);
+        }
         $summary = $this->ledgerService->getSummary($userId);
         $tierProgress = $this->membershipService->getCustomerTierProgress($userId);
 

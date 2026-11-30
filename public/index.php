@@ -116,7 +116,7 @@ $claimService = new ClaimService(
     $membershipService,
     $gamificationService
 );
-$rewardService = new RewardService($pdo, $rewards, $redemptions, $ledger, $audit);
+$rewardService = new RewardService($pdo, $rewards, $redemptions, $ledger, $audit, $config['loyalty']);
 
 // Controllers
 $authController = new AuthController($authService, $config['session']);
@@ -192,6 +192,7 @@ $router->get('customer/dashboard',     [$customerLoyalty, 'dashboard'],         
 $router->get('customer/scan',          [$customerLoyalty, 'showScan'],          $customerGuards);
 $router->get('customer/claim-manual',  [$customerLoyalty, 'showManualClaim'],   $customerGuards);
 $router->post('customer/claims',       [$customerLoyalty, 'submitClaim'],       $customerPostGuards);
+$router->post('customer/verify',       [$customerLoyalty, 'verifyOnly'],        $customerPostGuards);
 $router->get('customer/claim-result',  [$customerLoyalty, 'showClaimResult'],   $customerGuards);
 $router->get('customer/wallet',        [$customerLoyalty, 'wallet'],            $customerGuards);
 $router->get('customer/rewards',       [$customerLoyalty, 'rewards'],           $customerGuards);

@@ -84,6 +84,37 @@ final class BadgeChallengeModel
         return $row !== false ? $row : null;
     }
 
+    public function getRewardedChallengesForUpdate(int $userId): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT cc.challenge_id, cc.progress_count, c.title, c.target_type, c.target_product_category,
+                    c.target_count, c.bonus_points, c.starts_at, c.ends_at
+             FROM customer_challenges cc
+             INNER JOIN challenges c ON c.id = cc.challenge_id
+             WHERE cc.user_id = :uid AND cc.status = 'rewarded'
+             FOR UPDATE"
+        );
+        $stmt->execute([':uid' => $userId]);
+        return $stmt->fetchAll();
+    }
+
+    public function revertChallengeToInProgress(int $userId, int $challengeId, int $newProgress): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE customer_challenges
+             SET progress_count = :prog,
+                 status = 'in_progress',
+                 completed_at = NULL,
+                 rewarded_at = NULL
+             WHERE user_id = :uid AND challenge_id = :cid"
+        );
+        $stmt->execute([
+            ':prog' => max(0, $newProgress),
+            ':uid' => $userId,
+            ':cid' => $challengeId,
+        ]);
+    }
+
     public function saveChallengeProgress(
         int $userId,
         int $challengeId,

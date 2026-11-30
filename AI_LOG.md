@@ -264,7 +264,29 @@ For every phase or significant task, append an entry using the structure below:
   - `tests/phase4_loyalty_test.php` cleanup initially lacked `DELETE FROM points_ledger_allocations` before deleting `points_ledger`; updated `tests/phase4_loyalty_test.php` so regression cleanup respects foreign keys.
   - `membership_tiers.points_multiplier` values remain informational only (`1.00x` applied to claims) pending project-owner confirmation of Unresolved Decision #1 in `ASSUMPTIONS.md`.
   - Physical browser camera QR scanning (`html5-qrcode`) and manual UI visual layout remain outside CLI automated tests.
-- **Human Review & Corrections Applied**: *(Awaiting Phase 5 review and approval before starting Phase 6)*
+- **Human Review & Corrections Applied**: *(Superseded by Phase 5 Review Corrections below)*
+
+### Phase 5 Review — Expiry, Stacked Campaigns, Challenge Reversal & Verification Scope Corrections
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Addressed Phase 5 review findings: wired actual points expiry execution into customer read/claim/redeem paths, added `product_claim_campaigns` to enforce stacked `max_claims_per_user` limits per campaign, reversed unjustified challenge rewards on claim reversal via compensating ledger entries, added standalone `Verify Authenticity Only` (`POST customer/verify`), expanded Phase 5 tests, and re-ran Phase 5, 4, and 3 regression suites.
+- **AI Output Summary**:
+  - Added migration `database/migrations/2026_11_30_phase5_review.sql` and updated `database/schema.sql` with `product_claim_campaigns` (`UNIQUE(product_claim_id, campaign_id)`).
+  - Updated `LedgerService::expireDuePointsForUser()` / `expireDuePoints()` and wired expiry settlement into `RewardService::redeem()` (before transaction + re-checked in-tx), `ClaimService::claimCode()`, `CustomerLoyaltyController::baseViewVars()`, and `CustomerEnhancementsController::baseVars()`.
+  - Updated `ClaimModel::insertClaimCampaign()`, `ClaimService::claimCode()`, and `CampaignModel::findEligibleForClaim()` to track and enforce `max_claims_per_user` across every stacked campaign.
+  - Updated `BadgeChallengeModel::getRewardedChallengesForUpdate()` / `revertChallengeToInProgress()`, `LedgerModel::allocateTargetedCredit()` / `getLifetimePoints()`, and `LedgerService::reverseClaim()` to recalculate rewarded challenges on claim reversal and append a compensating negative `admin_adjustment` (`reference_type='challenge'`) without deleting historical `challenge_reward` entries.
+  - Added `ClaimService::verifyCodeOnly()`, `CustomerLoyaltyController::verifyOnly()`, `POST customer/verify`, and updated `claim_manual.php` / `claim_result.php` with `"Verify Authenticity Only (Do Not Claim)"`.
+  - Expanded `tests/phase5_enhancements_test.php` (`14` tests) and cleaned up two leftover test admin rows (`id 9, 12`) before running Phase 3 regression.
+- **Verification Performed**:
+  - `php -l` syntax check across all PHP files in `app/`, `config/`, `public/`, `scripts/`, and `tests/` (`ALL_PHP_SYNTAX_OK`, `0` errors).
+  - Executed `tests/phase5_enhancements_test.php` against XAMPP MariaDB `10.4.32` and live PHP HTTP server (`127.0.0.1:8089`): `14 / 14` passed, `0` failed.
+  - Executed `tests/phase4_loyalty_test.php`: `18 / 18` passed, `0` failed.
+  - Executed `tests/phase3_auth_test.php` on clean DB state: `19 / 19` passed, `0` failed.
+- **Mistakes / Gaps Found (Prior Phase 5 Draft)**:
+  - Calling `expireDuePointsForUser()` only inside `RewardService::redeem()`'s transaction caused `points_expiry` to roll back when `redeem()` aborted for insufficient points; moved pre-settlement before `beginTransaction()` plus in-tx re-check.
+  - `ClaimModel::findByCodeId()` did not select `total_points_awarded`, caught by the new challenge-reversal test.
+  - Physical camera QR scanning (`html5-qrcode`) and live browser visual checks remain outside automated CLI tests.
+- **Human Review & Corrections Applied**: *(Awaiting Phase 5 review approval before starting Phase 6)*
 
 ## Phase 6 — Admin Analytics, Testing and Security *(Pending)*
 

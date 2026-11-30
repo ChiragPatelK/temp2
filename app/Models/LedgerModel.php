@@ -17,6 +17,11 @@ final class LedgerModel
         $this->pdo = $pdo;
     }
 
+    public function getPdo(): PDO
+    {
+        return $this->pdo;
+    }
+
     public function getAvailableBalance(int $userId): int
     {
         $stmt = $this->pdo->prepare('SELECT COALESCE(SUM(points_delta), 0) FROM points_ledger WHERE user_id = :user_id');
@@ -30,7 +35,8 @@ final class LedgerModel
             "SELECT GREATEST(COALESCE(SUM(points_delta), 0), 0)
              FROM points_ledger
              WHERE user_id = :user_id
-               AND entry_type IN ('claim_base', 'campaign_bonus', 'challenge_reward', 'claim_reversal')"
+               AND (entry_type IN ('claim_base', 'campaign_bonus', 'challenge_reward', 'claim_reversal')
+                    OR (entry_type = 'admin_adjustment' AND reference_type = 'challenge'))"
         );
         $stmt->execute([':user_id' => $userId]);
         return (int)$stmt->fetchColumn();
@@ -203,6 +209,56 @@ final class LedgerModel
     {
         $stmt = $this->pdo->prepare('UPDATE points_ledger SET unallocated_deficit = :def WHERE id = :id');
         $stmt->execute([':def' => max(0, $deficit), ':id' => $ledgerId]);
+    }
+
+    /**
+     * Allocates a compensating debit (e.g. challenge clawback) against unconsumed credits for a specific reference.
+     */
+    public function allocateTargetedCredit(int $debitLedgerId, string $referenceType, int $referenceId, int $userId, int $amount): int
+    {
+        if ($amount <= 0) {
+            return 0;
+        }
+
+        $stmt = $this->pdo->prepare(
+            "SELECT pl.id, pl.points_delta,
+                    COALESCE((SELECT SUM(pla.allocated_points) FROM points_ledger_allocations pla WHERE pla.credit_ledger_id = pl.id), 0) AS already_allocated
+             FROM points_ledger pl
+             WHERE pl.user_id = :uid
+               AND pl.reference_type = :rtype
+               AND pl.reference_id = :rid
+               AND pl.points_delta > 0
+             ORDER BY pl.id DESC
+             FOR UPDATE"
+        );
+        $stmt->execute([':uid' => $userId, ':rtype' => $referenceType, ':rid' => $referenceId]);
+
+        $remaining = $amount;
+        $allocated = 0;
+        $ins = $this->pdo->prepare(
+            'INSERT INTO points_ledger_allocations (debit_ledger_id, credit_ledger_id, allocated_points)
+             VALUES (:debit_id, :credit_id, :pts)'
+        );
+
+        foreach ($stmt->fetchAll() as $credit) {
+            if ($remaining <= 0) {
+                break;
+            }
+            $unconsumed = (int)$credit['points_delta'] - (int)$credit['already_allocated'];
+            if ($unconsumed <= 0) {
+                continue;
+            }
+            $take = min($remaining, $unconsumed);
+            $ins->execute([
+                ':debit_id' => $debitLedgerId,
+                ':credit_id' => (int)$credit['id'],
+                ':pts' => $take,
+            ]);
+            $remaining -= $take;
+            $allocated += $take;
+        }
+
+        return $allocated;
     }
 
     /**

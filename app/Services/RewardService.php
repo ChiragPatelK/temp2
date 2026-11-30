@@ -19,19 +19,22 @@ final class RewardService
     private RedemptionModel $redemptions;
     private LedgerModel $ledger;
     private AuditLogModel $audit;
+    private array $loyaltyConfig;
 
     public function __construct(
         PDO $pdo,
         RewardModel $rewards,
         RedemptionModel $redemptions,
         LedgerModel $ledger,
-        AuditLogModel $audit
+        AuditLogModel $audit,
+        array $loyaltyConfig = []
     ) {
         $this->pdo = $pdo;
         $this->rewards = $rewards;
         $this->redemptions = $redemptions;
         $this->ledger = $ledger;
         $this->audit = $audit;
+        $this->loyaltyConfig = $loyaltyConfig;
     }
 
     /**
@@ -171,6 +174,12 @@ final class RewardService
             return ['ok' => false, 'error' => 'Quantity must be between 1 and 20.'];
         }
 
+        $expiryDays = max(0, (int)($this->loyaltyConfig['points_expiry_days'] ?? 0));
+        if ($expiryDays > 0) {
+            // Settle any due expired points in their own committed transaction first
+            (new LedgerService($this->ledger))->expireDuePointsForUser($this->pdo, $userId, $expiryDays);
+        }
+
         $this->pdo->beginTransaction();
         try {
             // Lock customer user + membership tier row first, then reward row
@@ -183,6 +192,10 @@ final class RewardService
             }
 
             $customerTier = $this->getCustomerTier($userId, true);
+
+            if ($expiryDays > 0) {
+                (new LedgerService($this->ledger))->expireDuePointsForUser($this->pdo, $userId, $expiryDays);
+            }
 
             $reward = $this->rewards->findByIdForUpdate($rewardId);
             if ($reward === null || (int)$reward['is_active'] !== 1) {

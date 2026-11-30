@@ -123,6 +123,15 @@ final class ClaimService
                 return ['state' => 'blocked'];
             }
 
+            $expiryDays = max(0, (int)($this->loyaltyConfig['points_expiry_days'] ?? 0));
+            if ($expiryDays > 0) {
+                (new LedgerService($this->ledger))->expireDuePointsForUser($this->pdo, $userId, $expiryDays);
+            }
+            if ($userRow === false || $userRow['status'] !== 'active') {
+                $this->pdo->rollBack();
+                return ['state' => 'blocked'];
+            }
+
             $codeRow = $this->codes->findByHmacForUpdate($hmac);
             if ($codeRow === null) {
                 $this->pdo->rollBack();
@@ -206,6 +215,10 @@ final class ClaimService
                 $ipHash,
                 $userAgent
             );
+
+            foreach ($selectedCampaigns as $sel) {
+                $this->claims->insertClaimCampaign($claimId, (int)$sel['campaign']['id'], (int)$sel['bonus']);
+            }
 
             $currentBalance = $this->ledger->getAvailableBalance($userId);
             $afterBase = $currentBalance + $basePoints;
@@ -341,5 +354,82 @@ final class ClaimService
         });
 
         return $stacking ? $scored : [$scored[0]];
+    }
+
+    /**
+     * Standalone read-only authenticity check: verifies factory-issued code & product/batch status
+     * WITHOUT consuming the code or awarding points.
+     */
+    public function verifyCodeOnly(int $userId, string $rawInput, string $ipHash): array
+    {
+        $userBucket = 'claim:user:' . $userId;
+        $invalidUserBucket = 'claim:invalid_user:' . $userId;
+        $ipBucket = 'claim:ip:' . substr($ipHash, 0, 48);
+
+        $maxUserAttempts = max(1, (int)($this->securityConfig['claim_max_attempts_per_user_15m'] ?? 15));
+        $maxInvalidUser = max(1, (int)($this->securityConfig['claim_max_invalid_per_user_15m'] ?? 5));
+        $maxIpAttempts = max(1, (int)($this->securityConfig['claim_max_attempts_per_ip_15m'] ?? 30));
+
+        if (
+            $this->rateLimits->isBlocked($userBucket) ||
+            $this->rateLimits->isBlocked($invalidUserBucket) ||
+            $this->rateLimits->isBlocked($ipBucket)
+        ) {
+            $this->fraudEvents->record($userId, null, 'rate_limit_exceeded', 'medium', ['channel' => 'verify_only'], $ipHash);
+            return ['state' => 'rate_limited'];
+        }
+
+        $this->rateLimits->hit($userBucket, 900, $maxUserAttempts, 900);
+        $this->rateLimits->hit($ipBucket, 900, $maxIpAttempts, 900);
+
+        $canonical = CryptoCodeService::canonicalize($rawInput);
+        $displayCode = CryptoCodeService::formatDisplayCode($canonical);
+        if (strlen($canonical) !== CryptoCodeService::CODE_LENGTH) {
+            $this->rateLimits->hit($invalidUserBucket, 900, $maxInvalidUser, 900);
+            $this->fraudEvents->record($userId, null, 'invalid_code_attempt', 'low', ['reason' => 'malformed_length', 'channel' => 'verify_only'], $ipHash);
+            return ['state' => 'invalid', 'display_code' => $displayCode];
+        }
+
+        $hmac = $this->crypto->computeHmac($canonical);
+        $codeRow = $this->codes->findByHmacForUpdate($hmac);
+        if ($codeRow === null) {
+            $this->rateLimits->hit($invalidUserBucket, 900, $maxInvalidUser, 900);
+            $this->fraudEvents->record($userId, null, 'invalid_code_attempt', 'medium', ['reason' => 'not_found', 'channel' => 'verify_only'], $ipHash);
+            return ['state' => 'invalid', 'display_code' => $displayCode];
+        }
+
+        $codeId = (int)$codeRow['id'];
+        $codeStatus = (string)$codeRow['status'];
+        $batchStatus = (string)$codeRow['batch_status'];
+        $productActive = (int)$codeRow['product_active'] === 1;
+
+        if ($codeStatus === 'redeemed') {
+            $existingClaim = $this->claims->findByCodeId($codeId);
+            if ($existingClaim !== null && (int)$existingClaim['user_id'] === $userId) {
+                return [
+                    'state' => 'redeemed_self',
+                    'claimed_at' => date('F j, Y', strtotime((string)$existingClaim['claimed_at'])),
+                ];
+            }
+            return ['state' => 'redeemed_other'];
+        }
+
+        if ($codeStatus === 'blocked' || $codeStatus === 'recalled' || $batchStatus === 'recalled') {
+            return ['state' => 'blocked'];
+        }
+
+        if (!$productActive || $batchStatus !== 'active') {
+            return ['state' => 'inactive'];
+        }
+
+        return [
+            'state' => 'verified_unclaimed',
+            'display_code' => $displayCode,
+            'product_name' => (string)$codeRow['product_name'],
+            'sku' => (string)$codeRow['sku'],
+            'batch_code' => (string)$codeRow['batch_code'],
+            'batch_status' => $batchStatus,
+            'base_points' => (int)$codeRow['base_points'],
+        ];
     }
 }

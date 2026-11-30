@@ -26,6 +26,10 @@
       <?= tr_icon('check-circle', 'tr-icon') ?>
       <span>Verify &amp; Claim Points</span>
     </button>
+    <button type="submit" formaction="index.php?page=customer/verify" class="btn btn-tr-outline w-100 mb-2">
+      <?= tr_icon('shield', 'tr-icon') ?>
+      <span>Verify Authenticity Only (Do Not Claim)</span>
+    </button>
     <a href="<?= e(tr_url('customer/scan')) ?>" class="btn btn-tr-outline w-100">
       <?= tr_icon('camera', 'tr-icon') ?>
       <span>Switch to QR Camera Scanner</span>

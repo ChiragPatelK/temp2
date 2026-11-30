@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\AuditLogModel;
+use App\Models\BadgeChallengeModel;
 use App\Models\ClaimModel;
 use App\Models\LedgerModel;
 use PDO;
@@ -37,21 +38,34 @@ final class LedgerService
         return $this->ledger->getHistoryByUser($userId, $limit);
     }
 
+    public function expireDuePoints(int $userId, int $expiryDays): int
+    {
+        return $this->expireDuePointsForUser($this->ledger->getPdo(), $userId, $expiryDays);
+    }
+
     /**
      * Expires unconsumed points whose `expires_at <= NOW()`. No-op when $expiryDays <= 0.
+     * Supports both standalone calls and calls inside an existing transaction (with user row locked).
      */
     public function expireDuePointsForUser(PDO $pdo, int $userId, int $expiryDays): int
     {
-        if ($expiryDays <= 0) {
+        if ($expiryDays <= 0 || $userId <= 0) {
             return 0;
         }
 
-        $pdo->beginTransaction();
+        $startedTx = false;
+        if (!$pdo->inTransaction()) {
+            $pdo->beginTransaction();
+            $startedTx = true;
+        }
+
         try {
             $pdo->prepare('SELECT id FROM users WHERE id = :id LIMIT 1 FOR UPDATE')->execute([':id' => $userId]);
             $due = $this->ledger->getExpiredUnconsumedTotal($userId);
             if ($due <= 0) {
-                $pdo->rollBack();
+                if ($startedTx) {
+                    $pdo->rollBack();
+                }
                 return 0;
             }
 
@@ -70,10 +84,12 @@ final class LedgerService
                 null
             );
             $this->ledger->allocateFifoDebit($userId, $debitId, $due, date('Y-m-d H:i:s'));
-            $pdo->commit();
+            if ($startedTx) {
+                $pdo->commit();
+            }
             return $due;
         } catch (\Throwable $e) {
-            if ($pdo->inTransaction()) {
+            if ($startedTx && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
             return 0;
@@ -81,10 +97,11 @@ final class LedgerService
     }
 
     /**
-     * Reverses an invalidated product claim, allocating only against that claim's exact credits
-     * and recording any already-spent deficit in `unallocated_deficit`.
+     * Reverses an invalidated product claim, allocating only against that claim's exact credits,
+     * recording any already-spent deficit in `unallocated_deficit`, and clawing back any challenge
+     * reward that is no longer justified after recalculating challenge progress.
      *
-     * @return array{ok: bool, error?: string, allocated?: int, unallocated_deficit?: int, new_balance?: int}
+     * @return array{ok: bool, error?: string, allocated?: int, unallocated_deficit?: int, challenge_clawback?: int, new_balance?: int}
      */
     public function reverseClaim(
         PDO $pdo,
@@ -94,8 +111,11 @@ final class LedgerService
         int $claimId,
         int $adminUserId,
         string $reason,
-        string $ipHash
+        string $ipHash,
+        ?BadgeChallengeModel $badgeChallenges = null
     ): array {
+        $badgeChallenges = $badgeChallenges ?? new BadgeChallengeModel($pdo);
+
         $pdo->beginTransaction();
         try {
             $claim = $claims->findByIdForUpdate($claimId);
@@ -137,6 +157,34 @@ final class LedgerService
                 $this->ledger->updateUnallocatedDeficit($revLedgerId, $alloc['unallocated_deficit']);
             }
 
+            // Recalculate rewarded challenges; claw back any challenge reward no longer met
+            $totalChallengeClawback = 0;
+            foreach ($badgeChallenges->getRewardedChallengesForUpdate($userId) as $ch) {
+                $cid = (int)$ch['challenge_id'];
+                $newProgress = $badgeChallenges->computeChallengeProgress($userId, $ch);
+                if ($newProgress < (int)$ch['target_count']) {
+                    $badgeChallenges->revertChallengeToInProgress($userId, $cid, $newProgress);
+                    $chBonus = (int)$ch['bonus_points'];
+                    if ($chBonus > 0) {
+                        $newBal -= $chBonus;
+                        $clawbackId = $this->ledger->insertEntry(
+                            $userId,
+                            'admin_adjustment',
+                            -$chBonus,
+                            $newBal,
+                            'challenge',
+                            $cid,
+                            'Challenge reward reversed: ' . $ch['title'] . ' (claim #' . $claimId . ' reversed)',
+                            $adminUserId,
+                            0,
+                            null
+                        );
+                        $this->ledger->allocateTargetedCredit($clawbackId, 'challenge', $cid, $userId, $chBonus);
+                        $totalChallengeClawback += $chBonus;
+                    }
+                }
+            }
+
             $memberships->recalculateCustomerTier($userId);
 
             $audit->record(
@@ -150,6 +198,7 @@ final class LedgerService
                     'points_reversed' => $totalAwarded,
                     'allocated' => $alloc['allocated'],
                     'unallocated_deficit' => $alloc['unallocated_deficit'],
+                    'challenge_clawback' => $totalChallengeClawback,
                     'new_balance' => $newBal,
                 ],
                 $ipHash
@@ -160,6 +209,7 @@ final class LedgerService
                 'ok' => true,
                 'allocated' => $alloc['allocated'],
                 'unallocated_deficit' => $alloc['unallocated_deficit'],
+                'challenge_clawback' => $totalChallengeClawback,
                 'new_balance' => $newBal,
             ];
         } catch (\Throwable $e) {

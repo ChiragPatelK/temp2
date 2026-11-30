@@ -62,6 +62,10 @@ final class CustomerLoyaltyController
     {
         $user = Session::user();
         $userId = (int)($user['id'] ?? 0);
+        $expiryDays = max(0, (int)($this->loyaltyConfig['points_expiry_days'] ?? 0));
+        if ($expiryDays > 0) {
+            $this->ledgerService->expireDuePoints($userId, $expiryDays);
+        }
         $summary = $this->ledgerService->getSummary($userId);
         $tierProgress = $this->membershipService !== null
             ? $this->membershipService->getCustomerTierProgress($userId)
@@ -153,6 +157,17 @@ final class CustomerLoyaltyController
         $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? 'Browser');
 
         $result = $this->claimService->claimCode($userId, $rawCode, $channel, $request->ipHash(), $ua);
+        $_SESSION['_last_claim_result'] = $result;
+        Response::redirect('index.php?page=customer/claim-result');
+    }
+
+    public function verifyOnly(Request $request): void
+    {
+        $user = Session::user();
+        $userId = (int)($user['id'] ?? 0);
+        $rawCode = $request->post('code');
+
+        $result = $this->claimService->verifyCodeOnly($userId, $rawCode, $request->ipHash());
         $_SESSION['_last_claim_result'] = $result;
         Response::redirect('index.php?page=customer/claim-result');
     }

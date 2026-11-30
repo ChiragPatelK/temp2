@@ -78,6 +78,19 @@ final class ClaimModel
         return (int)$this->pdo->lastInsertId();
     }
 
+    public function insertClaimCampaign(int $claimId, int $campaignId, int $bonusPoints): void
+    {
+        $stmt = $this->pdo->prepare(
+            'INSERT IGNORE INTO product_claim_campaigns (product_claim_id, campaign_id, bonus_points_awarded)
+             VALUES (:claim_id, :campaign_id, :bonus)'
+        );
+        $stmt->execute([
+            ':claim_id' => $claimId,
+            ':campaign_id' => $campaignId,
+            ':bonus' => max(0, $bonusPoints),
+        ]);
+    }
+
     /**
      * Returns distinct product categories claimed by the customer (most recent first).
      */
