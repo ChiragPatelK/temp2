@@ -286,7 +286,28 @@ For every phase or significant task, append an entry using the structure below:
   - Calling `expireDuePointsForUser()` only inside `RewardService::redeem()`'s transaction caused `points_expiry` to roll back when `redeem()` aborted for insufficient points; moved pre-settlement before `beginTransaction()` plus in-tx re-check.
   - `ClaimModel::findByCodeId()` did not select `total_points_awarded`, caught by the new challenge-reversal test.
   - Physical camera QR scanning (`html5-qrcode`) and live browser visual checks remain outside automated CLI tests.
-- **Human Review & Corrections Applied**: *(Awaiting Phase 5 review approval before starting Phase 6)*
+- **Human Review & Corrections Applied**: *(Superseded by Phase 5 Final Review Corrections below)*
+
+### Phase 5 Final Review Corrections — Fail-Closed Expiry & Challenge Clawback Allocation
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Fixed two remaining ledger-integrity issues in Phase 5: (1) made `LedgerService::expireDuePointsForUser()` fail closed without swallowing exceptions or touching caller-owned transactions, and (2) reconciled challenge-reward clawback allocations and spent deficits (`allocated + unallocated_deficit = ABS(points_delta)`).
+- **AI Output Summary**:
+  - Updated `LedgerService::expireDuePointsForUser()` to re-throw any DB/locking/allocation exception, verify `$allocated === $due`, and never commit/rollback a caller-owned transaction; updated `RewardService::redeem()` to catch pre-redeem expiry errors and abort safely so expired points cannot be spent.
+  - Added `database/migrations/2026_11_30_phase5_final_review.sql` and updated `database/schema.sql` (`chk_points_ledger_deficit`) to allow `unallocated_deficit <= ABS(points_delta)` on negative `admin_adjustment` challenge clawbacks.
+  - Updated `LedgerService::reverseClaim()` to use the exact return value of `allocateTargetedCredit()`, record `chBonus - chAllocated` in `unallocated_deficit`, and report `challenge_allocated` and `challenge_unallocated_deficit` in `audit_logs` and return payloads while preserving append-only history.
+  - Added tests in `tests/phase5_enhancements_test.php` for simulated expiry DB failure (fail-closed redeem & claim, caller transaction ownership) and challenge clawback across unspent (`150/0`), partially spent (`50/100`), and entirely spent (`0/150`) scenarios plus duplicate reversal rejection.
+  - Reconciled `tests/TEST_PLAN.md` statuses with tests actually executed.
+- **Verification Performed**:
+  - `php -l` syntax check on `LedgerService.php`, `RewardService.php`, and `tests/phase5_enhancements_test.php` (`0` errors).
+  - Executed `tests/phase5_enhancements_test.php` against XAMPP MariaDB `10.4.32` and live PHP HTTP server (`127.0.0.1:8089`): `16 / 16` passed, `0` failed.
+  - Executed `tests/phase4_loyalty_test.php`: `18 / 18` passed, `0` failed.
+  - Executed `tests/phase3_auth_test.php`: `19 / 19` passed, `0` failed.
+- **Mistakes / Gaps Found (Prior Phase 5 Draft)**:
+  - Prior `LedgerService::expireDuePointsForUser()` caught `\Throwable` and returned `0`, allowing redemptions or claims to proceed if expiry settlement failed.
+  - Prior `LedgerService::reverseClaim()` ignored the integer returned by `allocateTargetedCredit()`, and `chk_points_ledger_deficit` blocked recording spent challenge-reward deficits on negative `admin_adjustment` rows.
+  - Physical camera QR scanning (`html5-qrcode`) and live browser visual checks remain outside CLI automated tests.
+- **Human Review & Corrections Applied**: *(Awaiting Phase 5 final review approval before starting Phase 6)*
 
 ## Phase 6 — Admin Analytics, Testing and Security *(Pending)*
 

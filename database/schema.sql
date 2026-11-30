@@ -407,8 +407,8 @@ CREATE TABLE `points_ledger` (
     OR (`entry_type` = 'admin_adjustment' AND `points_delta` <> 0)
   ),
   CONSTRAINT `chk_points_ledger_deficit` CHECK (
-    (`entry_type` = 'claim_reversal' AND `unallocated_deficit` <= ABS(`points_delta`))
-    OR (`entry_type` <> 'claim_reversal' AND `unallocated_deficit` = 0)
+    ((`entry_type` = 'claim_reversal' OR (`entry_type` = 'admin_adjustment' AND `points_delta` < 0)) AND `unallocated_deficit` <= ABS(`points_delta`))
+    OR (`unallocated_deficit` = 0)
   )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

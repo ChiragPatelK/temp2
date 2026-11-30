@@ -176,8 +176,13 @@ final class RewardService
 
         $expiryDays = max(0, (int)($this->loyaltyConfig['points_expiry_days'] ?? 0));
         if ($expiryDays > 0) {
-            // Settle any due expired points in their own committed transaction first
-            (new LedgerService($this->ledger))->expireDuePointsForUser($this->pdo, $userId, $expiryDays);
+            try {
+                // Settle any due expired points in their own committed transaction first; fail closed on error
+                (new LedgerService($this->ledger))->expireDuePointsForUser($this->pdo, $userId, $expiryDays);
+            } catch (\Throwable $e) {
+                error_log('[TrueReward Redeem] Pre-redeem expiry check failed: ' . $e->getMessage());
+                return ['ok' => false, 'error' => 'Unable to verify points expiry status right now. Please try again.'];
+            }
         }
 
         $this->pdo->beginTransaction();

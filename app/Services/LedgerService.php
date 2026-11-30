@@ -45,7 +45,8 @@ final class LedgerService
 
     /**
      * Expires unconsumed points whose `expires_at <= NOW()`. No-op when $expiryDays <= 0.
-     * Supports both standalone calls and calls inside an existing transaction (with user row locked).
+     * Supports both standalone calls and calls inside an existing transaction (never commits/rolls back caller's tx).
+     * Fails closed by re-throwing any DB, locking, or allocation exception.
      */
     public function expireDuePointsForUser(PDO $pdo, int $userId, int $expiryDays): int
     {
@@ -64,7 +65,7 @@ final class LedgerService
             $due = $this->ledger->getExpiredUnconsumedTotal($userId);
             if ($due <= 0) {
                 if ($startedTx) {
-                    $pdo->rollBack();
+                    $pdo->commit();
                 }
                 return 0;
             }
@@ -83,7 +84,10 @@ final class LedgerService
                 0,
                 null
             );
-            $this->ledger->allocateFifoDebit($userId, $debitId, $due, date('Y-m-d H:i:s'));
+            $allocated = $this->ledger->allocateFifoDebit($userId, $debitId, $due, date('Y-m-d H:i:s'));
+            if ($allocated !== $due) {
+                throw new \RuntimeException("Points expiry allocation mismatch: expected {$due}, allocated {$allocated}.");
+            }
             if ($startedTx) {
                 $pdo->commit();
             }
@@ -92,7 +96,8 @@ final class LedgerService
             if ($startedTx && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            return 0;
+            error_log('[TrueReward Expiry] Failed closed: ' . $e->getMessage());
+            throw $e;
         }
     }
 
@@ -159,6 +164,8 @@ final class LedgerService
 
             // Recalculate rewarded challenges; claw back any challenge reward no longer met
             $totalChallengeClawback = 0;
+            $totalChallengeAllocated = 0;
+            $totalChallengeDeficit = 0;
             foreach ($badgeChallenges->getRewardedChallengesForUpdate($userId) as $ch) {
                 $cid = (int)$ch['challenge_id'];
                 $newProgress = $badgeChallenges->computeChallengeProgress($userId, $ch);
@@ -179,8 +186,14 @@ final class LedgerService
                             0,
                             null
                         );
-                        $this->ledger->allocateTargetedCredit($clawbackId, 'challenge', $cid, $userId, $chBonus);
+                        $chAllocated = $this->ledger->allocateTargetedCredit($clawbackId, 'challenge', $cid, $userId, $chBonus);
+                        $chDeficit = $chBonus - $chAllocated;
+                        if ($chDeficit > 0) {
+                            $this->ledger->updateUnallocatedDeficit($clawbackId, $chDeficit);
+                        }
                         $totalChallengeClawback += $chBonus;
+                        $totalChallengeAllocated += $chAllocated;
+                        $totalChallengeDeficit += $chDeficit;
                     }
                 }
             }
@@ -199,6 +212,8 @@ final class LedgerService
                     'allocated' => $alloc['allocated'],
                     'unallocated_deficit' => $alloc['unallocated_deficit'],
                     'challenge_clawback' => $totalChallengeClawback,
+                    'challenge_allocated' => $totalChallengeAllocated,
+                    'challenge_unallocated_deficit' => $totalChallengeDeficit,
                     'new_balance' => $newBal,
                 ],
                 $ipHash
@@ -210,6 +225,8 @@ final class LedgerService
                 'allocated' => $alloc['allocated'],
                 'unallocated_deficit' => $alloc['unallocated_deficit'],
                 'challenge_clawback' => $totalChallengeClawback,
+                'challenge_allocated' => $totalChallengeAllocated,
+                'challenge_unallocated_deficit' => $totalChallengeDeficit,
                 'new_balance' => $newBal,
             ];
         } catch (\Throwable $e) {

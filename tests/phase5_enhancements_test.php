@@ -487,10 +487,17 @@ PHP;
     $histChCreditCount = (int)$pdo->query("SELECT COUNT(*) FROM points_ledger WHERE user_id = {$cust4Id} AND entry_type = 'challenge_reward' AND reference_id = {$chId}")->fetchColumn();
     $histChClawbackCount = (int)$pdo->query("SELECT COUNT(*) FROM points_ledger WHERE user_id = {$cust4Id} AND entry_type = 'admin_adjustment' AND reference_type = 'challenge' AND reference_id = {$chId} AND points_delta = -150")->fetchColumn();
 
+    $revChDup = $ledgerSvc->reverseClaim($pdo, $claimsModel, $membershipSvc, $audit, (int)$cust4ClaimRow['id'], $adminId, 'Duplicate reversal test', $ipHash, $bcModel);
+    $histChClawbackAfterDup = (int)$pdo->query("SELECT COUNT(*) FROM points_ledger WHERE user_id = {$cust4Id} AND entry_type = 'admin_adjustment' AND reference_type = 'challenge' AND reference_id = {$chId}")->fetchColumn();
+
     recordTest(
-        'Reversing qualifying claim reverts challenge to in_progress and appends compensating clawback without deleting history',
-        $cust4ChBefore === 'rewarded' && !empty($revChRes['ok']) && $revChRes['challenge_clawback'] === 150
+        'Reversing qualifying claim reverts challenge, reconciles unspent clawback (150/0), and blocks duplicate reversal',
+        $cust4ChBefore === 'rewarded' && !empty($revChRes['ok'])
+        && $revChRes['challenge_clawback'] === 150
+        && $revChRes['challenge_allocated'] === 150
+        && $revChRes['challenge_unallocated_deficit'] === 0
         && $cust4ChAfter === 'in_progress' && $histChCreditCount === 1 && $histChClawbackCount === 1
+        && !$revChDup['ok'] && $histChClawbackAfterDup === 1
         && $ledgerSvc->getSummary($cust4Id)['available_points'] === ($cust4BalBeforeRev - $cust4Awarded - 150)
     );
 
@@ -537,7 +544,86 @@ PHP;
         && !$redAfterExp['ok'] && $ledgerSvc->getSummary($cust5Id)['available_points'] === 100,
         "w1={$ewOut1}, w2={$ewOut2}, balAfterExp={$cust5BalAfterExp}"
     );
+
+    // 14. Expiry fail-closed on DB failure & caller transaction ownership preserved
+    $ledgerModel->insertEntry($cust5Id, 'claim_base', 60, 160, 'test_expired_fail', null, 'Expired fail-closed test', $cust5Id, 0, date('Y-m-d H:i:s', strtotime('-1 hour')));
+    $pdo->exec("DROP TRIGGER IF EXISTS trg_p5_fail_expiry");
+    $pdo->exec("CREATE TRIGGER trg_p5_fail_expiry BEFORE INSERT ON points_ledger FOR EACH ROW BEGIN IF NEW.entry_type = 'points_expiry' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Simulated expiry failure'; END IF; END");
+
+    $expiryThrew = false;
+    try {
+        $ledgerSvc->expireDuePointsForUser($pdo, $cust5Id, 14);
+    } catch (\Throwable $e) {
+        $expiryThrew = true;
+    }
+    $redFailClosed = $rewardSvcWithExp->redeem($cust5Id, $rw150, 1, 'Should fail closed on expiry error', $ipHash);
+    $claimFailClosed = $claimSvcStacking->claimCode($cust5Id, $codes[7], 'manual_entry', $ipHash, 'FailClosedClaim');
+    $code7Status = (string)$codesModel->findByHmacForUpdate($crypto->computeHmac($codes[7]))['status'];
+    $pdo->exec("DROP TRIGGER IF EXISTS trg_p5_fail_expiry");
+
+    // Settle the 60 expired points cleanly, then verify caller-owned transaction is not committed/rolled back
+    $ledgerSvc->expireDuePointsForUser($pdo, $cust5Id, 14);
+    $pdo->beginTransaction();
+    $ledgerSvc->expireDuePointsForUser($pdo, $cust5Id, 14);
+    $callerTxPreserved = $pdo->inTransaction();
+    if ($callerTxPreserved) {
+        $pdo->rollBack();
+    }
+
+    recordTest(
+        'Points expiry fails closed on error (blocks redeem & claim) and preserves caller transaction ownership',
+        $expiryThrew && !$redFailClosed['ok'] && $claimFailClosed['state'] === 'invalid'
+        && in_array($code7Status, ['generated', 'printed'], true) && $callerTxPreserved
+    );
+
+    // 15. Challenge reward clawback when partially spent and entirely spent
+    $chProd = $productsModel->create("P5-CH-{$uidTag}", "P5 Challenge Tea {$uidTag}", 'Beverages', '100pt clean product', 100, true);
+    $createdIds['product_ids'][] = $chProd;
+    $chBatch = $batchesModel->create($chProd, "P5-BCH-{$uidTag}", '2026-11-01', null, 10, 'Line CH', 'active', null, $adminId);
+    $createdIds['batch_ids'][] = $chBatch;
+    $batchCodeSvc->generateForBatch($chBatch, 4, $adminId, $ipHash);
+    $chExp = $batchCodeSvc->prepareExportOrReprint($chBatch, true, 10, $adminId, 'Challenge partial/full spent test', 'export', $ipHash);
+    $chCodes = array_map(static fn($r) => $r['verification_code'], $chExp['rows']);
+
+    $rw300 = $rewardsModel->create("P5 300pt {$uidTag}", 'Voucher', '300 pts', 300, 5, 1, true, $adminId);
+    $rw350 = $rewardsModel->create("P5 350pt {$uidTag}", 'Voucher', '350 pts', 350, 5, 1, true, $adminId);
+    $createdIds['reward_ids'][] = $rw300;
+    $createdIds['reward_ids'][] = $rw350;
+
+    // Case A: Partially spent (cust6: 100 + 100 + 150 challenge = 350; spends 300 -> 50 unspent on challenge)
+    $cust6Id = $usersModel->createCustomer("P5 Cust6 {$uidTag}", "p5.c6.{$uidTag}@test.local", null, password_hash('CustPass123!', PASSWORD_DEFAULT));
+    $createdIds['user_ids'][] = $cust6Id;
+    $claimSvcDefault->claimCode($cust6Id, $chCodes[0], 'manual_entry', $ipHash, 'Part1');
+    $claimSvcDefault->claimCode($cust6Id, $chCodes[1], 'manual_entry', $ipHash, 'Part2');
+    $rewardSvc->redeem($cust6Id, $rw300, 1, 'Spend 300 of 350', $ipHash);
+    $c6Claim2 = $claimsModel->findByCodeId((int)$chExp['rows'][1]['id']);
+    $rev6 = $ledgerSvc->reverseClaim($pdo, $claimsModel, $membershipSvc, $audit, (int)$c6Claim2['id'], $adminId, 'Partial challenge spent', $ipHash, $bcModel);
+    $c6DeficitRow = (int)$pdo->query("SELECT unallocated_deficit FROM points_ledger WHERE user_id = {$cust6Id} AND entry_type = 'admin_adjustment' AND reference_type = 'challenge' ORDER BY id DESC LIMIT 1")->fetchColumn();
+    $c6Bal = $ledgerSvc->getSummary($cust6Id)['available_points'];
+
+    // Case B: Entirely spent (cust7: 100 + 100 + 150 challenge = 350; spends 350 -> 0 unspent on challenge)
+    $cust7Id = $usersModel->createCustomer("P5 Cust7 {$uidTag}", "p5.c7.{$uidTag}@test.local", null, password_hash('CustPass123!', PASSWORD_DEFAULT));
+    $createdIds['user_ids'][] = $cust7Id;
+    $claimSvcDefault->claimCode($cust7Id, $chCodes[2], 'manual_entry', $ipHash, 'Full1');
+    $claimSvcDefault->claimCode($cust7Id, $chCodes[3], 'manual_entry', $ipHash, 'Full2');
+    $rewardSvc->redeem($cust7Id, $rw350, 1, 'Spend all 350', $ipHash);
+    $c7Claim2 = $claimsModel->findByCodeId((int)$chExp['rows'][3]['id']);
+    $rev7 = $ledgerSvc->reverseClaim($pdo, $claimsModel, $membershipSvc, $audit, (int)$c7Claim2['id'], $adminId, 'Full challenge spent', $ipHash, $bcModel);
+    $c7DeficitRow = (int)$pdo->query("SELECT unallocated_deficit FROM points_ledger WHERE user_id = {$cust7Id} AND entry_type = 'admin_adjustment' AND reference_type = 'challenge' ORDER BY id DESC LIMIT 1")->fetchColumn();
+    $c7Bal = $ledgerSvc->getSummary($cust7Id)['available_points'];
+
+    recordTest(
+        'Challenge clawback reconciles partially spent (50 alloc / 100 deficit) and entirely spent (0 alloc / 150 deficit) rewards',
+        !empty($rev6['ok']) && $rev6['challenge_allocated'] === 50 && $rev6['challenge_unallocated_deficit'] === 100
+        && $c6DeficitRow === 100 && $c6Bal === -200
+        && !empty($rev7['ok']) && $rev7['challenge_allocated'] === 0 && $rev7['challenge_unallocated_deficit'] === 150
+        && $c7DeficitRow === 150 && $c7Bal === -250,
+        "partial=({$rev6['challenge_allocated']}/{$rev6['challenge_unallocated_deficit']},bal={$c6Bal}), full=({$rev7['challenge_allocated']}/{$rev7['challenge_unallocated_deficit']},bal={$c7Bal})"
+    );
 } finally {
+    if (isset($pdo) && $pdo instanceof PDO) {
+        $pdo->exec("DROP TRIGGER IF EXISTS trg_p5_fail_expiry");
+    }
     if ($serverProc !== null) {
         proc_terminate($serverProc);
         proc_close($serverProc);
