@@ -1,6 +1,6 @@
 # TrueReward — Smart Loyalty & Product Authenticity Management System
 
-A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufacturer to verify product authenticity inside sealed packaging, reward verified customer purchases, prevent code fraud, and manage loyalty operations through an admin portal.
+A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufacturer to validate factory-issued codes inside sealed packaging, reward verified code claims, prevent code fraud, and manage loyalty operations through an admin portal.
 
 > **Current Project Stage**: **Phase 1 — Project Discovery, Architecture and Database Design** (Documentation, architecture, folder structure, `.env.example`, and MySQL/MariaDB schema & seed deliverables).
 
@@ -27,7 +27,7 @@ A secure PHP & MySQL (XAMPP) web application enabling a physical-goods manufactu
 5. **Achievement Badges & Monthly Challenges**
 6. **Product Feedback & Reviews** (verified-purchase only)
 7. **Personalized Reward Recommendations** (rule-based matching on purchase history & balance)
-8. **Product Authenticity Verification** (genuine product & batch provenance verification)
+8. **Product Authenticity Verification** (validates a factory-issued code and its associated product/batch status; does not independently certify physical retail provenance)
 
 ### Four Additional Enhancements
 *(Integrated alongside—and kept distinct from—the eight approved enhancements above)*

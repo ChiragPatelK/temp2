@@ -59,7 +59,24 @@ For every phase or significant task, append an entry using the structure below:
   - Re-ran clean `DROP DATABASE IF EXISTS truereward; SOURCE database/schema.sql; SOURCE database/seed.sql;` on XAMPP `10.4.32-MariaDB` (exit code `0`).
   - Confirmed `21` tables created, `points_ledger.expires_at` / `'points_expiry'`, `points_ledger_allocations` FKs & indexes (`fk_points_alloc_debit`, `fk_points_alloc_credit`, `uq_points_alloc_debit_credit`), and `seed.sql` row counts intact.
 - **Mistakes / Gaps Found**: *None observed during clean schema re-import; application runtime tests remain unexecuted until implementation phases.*
-- **Human Review & Corrections Applied**: *(Pending owner approval before Phase 2)*
+- **Human Review & Corrections Applied**: *(Superseded by Final Phase 1 Review below)*
+
+### Final Phase 1 Review — Allocation Integrity & Wording Corrections
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Corrected claim-reversal allocation semantics, strengthened ledger sign & allocation integrity rules, replaced overclaiming physical-authenticity wording with "valid factory-issued code" + product/batch status validation, and added allocation/reversal test cases to `tests/TEST_PLAN.md`.
+- **AI Output Summary**:
+  - Updated `ARCHITECTURE.md`, `database/README.md`, and `ASSUMPTIONS.md` so `claim_reversal` targets only the invalidated claim's exact earning entries (`reference_type`/`reference_id`) instead of generic FIFO across unrelated claims, with consistent handling for partial reversals, multi-entry claims, and already-spent credits.
+  - Added DB check constraint `chk_points_ledger_sign` in `database/schema.sql` and documented server-side transactional sign/allocation/concurrency invariants.
+  - Updated authenticity wording across `README.md`, `ARCHITECTURE.md`, `ASSUMPTIONS.md`, and `database/seed.sql`.
+  - Added `TC-ALLOC-01`..`TC-ALLOC-06` to `tests/TEST_PLAN.md`.
+- **Verification Performed**:
+  - Re-ran clean `DROP DATABASE IF EXISTS truereward; SOURCE database/schema.sql; SOURCE database/seed.sql;` on XAMPP `10.4.32-MariaDB` (exit code `0`).
+  - Verified `21` tables created, `chk_points_ledger_nonzero` and `chk_points_ledger_sign` present on `points_ledger`, and `badges` seed count = `6`.
+- **Mistakes / Gaps Found (Prior Draft)**:
+  1. Earlier docs grouped `claim_reversal` with FIFO-allocated debits, which would risk consuming unrelated earning credits.
+  2. `README.md`, `ARCHITECTURE.md`, `ASSUMPTIONS.md`, and `database/seed.sql` contained phrasing implying physical product certification rather than factory-issued code and product/batch status validation.
+- **Human Review & Corrections Applied**: *(Awaiting final owner approval before Phase 2)*
 
 ---
 

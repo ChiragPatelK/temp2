@@ -379,7 +379,12 @@ CREATE TABLE `points_ledger` (
   CONSTRAINT `fk_points_ledger_created_by`
     FOREIGN KEY (`created_by`) REFERENCES `users` (`id`)
     ON DELETE SET NULL ON UPDATE RESTRICT,
-  CONSTRAINT `chk_points_ledger_nonzero` CHECK (`points_delta` <> 0)
+  CONSTRAINT `chk_points_ledger_nonzero` CHECK (`points_delta` <> 0),
+  CONSTRAINT `chk_points_ledger_sign` CHECK (
+    (`entry_type` IN ('claim_base', 'campaign_bonus', 'challenge_reward', 'redemption_refund') AND `points_delta` > 0)
+    OR (`entry_type` IN ('redemption_debit', 'claim_reversal', 'points_expiry') AND `points_delta` < 0)
+    OR (`entry_type` = 'admin_adjustment' AND `points_delta` <> 0)
+  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------

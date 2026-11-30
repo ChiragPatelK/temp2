@@ -80,3 +80,16 @@ This document defines the verification strategy for **TrueReward**, clearly dist
 | **TC-AE4-03** | Automated | Stock drops to `0` or reward becomes `is_active = 0` between preview and confirm POST | Final `RewardService::redeem` transaction aborts safely, rolls back, leaves balance unchanged, and displays updated availability error. | Pending (Phase 5/7) |
 | **TC-AE4-04** | Automated | Balance decreases (e.g., concurrent tab redeems another reward) between preview and confirm | Final `RewardService::redeem` under `users` `FOR UPDATE` lock rejects insufficient balance cleanly without negative ledger balance. | Pending (Phase 5/7) |
 | **TC-AE4-05** | Manual | Preview UI -> confirm redemption in browser | Responsive modal/page updates clearly and shows refreshed state on race-condition rejection. | Pending (Phase 5/7) |
+
+---
+
+## 4. Claim Reversal & Allocation Integrity Edge Cases (Planned)
+
+| Test ID | Type | Scenario / Edge Case | Expected Result | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **TC-ALLOC-01** | Automated | Customer has older Claim A (`+100`) and newer Claim B (`+100` base + `+50` bonus). Claim B is reversed (`claim_reversal`). | `claim_reversal` targets **only** Claim B's `reference_type='product_claim', reference_id=Claim B` earning entries; Claim A's credit remains 100% unallocated (no generic FIFO). | Pending (Phase 5/7) |
+| **TC-ALLOC-02** | Automated | Partial reversal of Claim B (e.g., reversing only the `+50` `campaign_bonus` entry, leaving `+100` `claim_base` intact) | `claim_reversal` (`-50`) allocates exclusively to the `campaign_bonus` `credit_ledger_id`; `claim_base` stays unconsumed and `lifetime_points_cache` drops by `50`. | Pending (Phase 5/7) |
+| **TC-ALLOC-03** | Automated | Claim B (`+100` base + `+50` bonus) had `120` points already allocated to a `redemption_debit`, leaving `30` unconsumed, when Claim B is invalidated | `claim_reversal` allocates only up to the `30` unconsumed remainder on Claim B's credits (never touching Claim A via FIFO and never exceeding `credit.points_delta`); spent deficit is flagged for admin/fraud review. | Pending (Phase 5/7) |
+| **TC-ALLOC-04** | Automated | Attempt to insert a credit entry (`claim_base`, `campaign_bonus`, `challenge_reward`, `redemption_refund`) with `points_delta <= 0`, or a debit entry (`redemption_debit`, `claim_reversal`, `points_expiry`) with `points_delta >= 0` | Rejected by both `LedgerService` validation and DB `chk_points_ledger_sign` check constraint. | Pending (Phase 5/7) |
+| **TC-ALLOC-05** | Automated | Allocation bounds check across `points_ledger_allocations` after multiple redemptions, expiries, and reversals | For every credit `c`, `SUM(allocated_points) <= c.points_delta`; for every allocation-backed debit `d`, `SUM(allocated_points) = ABS(d.points_delta)`. | Pending (Phase 5/7) |
+| **TC-ALLOC-06** | Automated | Two concurrent redemptions or a concurrent redemption + expiry sweep attempt to consume the same remaining credit balance | `SELECT id FROM users WHERE id = ? FOR UPDATE` + credit row locks serialize the requests; second request sees updated unconsumed remainder and never over-consumes the credit. | Pending (Phase 5/7) |

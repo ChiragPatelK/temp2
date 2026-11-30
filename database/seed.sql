@@ -35,7 +35,7 @@ VALUES
   (1, 'TR-BEV-001', 'PureRoast Heritage Coffee 250g', 'Beverages',
       'Small-batch roasted Arabica coffee sealed in tamper-evident factory box packaging.', 100, NULL, 1),
   (2, 'TR-BEV-002', 'Ceylon Reserve Green Tea Box (50 Bags)', 'Beverages',
-      'Single-origin loose-leaf tea sachets with concealed inner scratch-off authenticity seal.', 80, NULL, 1),
+      'Single-origin loose-leaf tea sachets with concealed inner scratch-off verification code.', 80, NULL, 1),
   (3, 'TR-CARE-001', 'BotaniShield Herbal Moisturizer 150ml', 'Personal Care',
       'Dermatologist-tested daily hydrating cream packaged with batch-tracked security code.', 150, NULL, 1),
   (4, 'TR-CARE-002', 'VitalGlow Vitamin C Serum 30ml', 'Personal Care',
@@ -97,9 +97,9 @@ INSERT INTO `campaign_products` (`campaign_id`, `product_id`) VALUES
 INSERT INTO `badges`
   (`id`, `code`, `name`, `description`, `rule_type`, `rule_threshold`, `icon_name`, `is_active`)
 VALUES
-  (1, 'FIRST_SCAN',      'First Authentic Scan',   'Successfully verify and claim your first genuine product box.',   'total_claims',          1,    'bi-patch-check', 1),
+  (1, 'FIRST_SCAN',      'First Validated Code',   'Successfully claim your first valid factory-issued product code.', 'total_claims',          1,    'bi-patch-check', 1),
   (2, 'COLLECTOR_5',     'Brand Collector',        'Complete 5 verified product code claims.',                        'total_claims',          5,    'bi-collection',  1),
-  (3, 'EXPLORER_3',      'Product Explorer',       'Claim authentic codes across 3 different factory products.',      'distinct_products',     3,    'bi-compass',     1),
+  (3, 'EXPLORER_3',      'Product Explorer',       'Claim valid factory-issued codes across 3 different products.',   'distinct_products',     3,    'bi-compass',     1),
   (4, 'POINTS_1000',     'Millennium Earner',      'Accumulate 1,000 lifetime loyalty points.',                       'lifetime_points',       1000, 'bi-gem',         1),
   (5, 'REVIEWER_3',      'Trusted Reviewer',       'Submit verified feedback on 3 claimed products.',                 'feedback_count',        3,    'bi-chat-heart',  1),
   (6, 'CHALLENGE_HERO',  'Challenge Finisher',     'Complete your first monthly loyalty challenge.',                  'challenge_completions', 1,    'bi-trophy',      1);
@@ -114,5 +114,5 @@ VALUES
       'Verify 3 Beverage product boxes this month to earn 150 bonus points.',
       'category_claims', 'Beverages', 3, 150, '2026-12', '2026-12-01 00:00:00', '2026-12-31 23:59:59', 1, NULL),
   (2, 'Variety Discovery Challenge',
-      'Claim authentic codes from 2 distinct factory products in the same month for 120 bonus points.',
+      'Claim valid factory-issued codes from 2 distinct products in the same month for 120 bonus points.',
       'distinct_products', NULL, 2, 120, '2026-12', '2026-12-01 00:00:00', '2026-12-31 23:59:59', 1, NULL);
