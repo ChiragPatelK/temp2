@@ -76,7 +76,24 @@ For every phase or significant task, append an entry using the structure below:
 - **Mistakes / Gaps Found (Prior Draft)**:
   1. Earlier docs grouped `claim_reversal` with FIFO-allocated debits, which would risk consuming unrelated earning credits.
   2. `README.md`, `ARCHITECTURE.md`, `ASSUMPTIONS.md`, and `database/seed.sql` contained phrasing implying physical product certification rather than factory-issued code and product/batch status validation.
-- **Human Review & Corrections Applied**: *(Awaiting final owner approval before Phase 2)*
+- **Human Review & Corrections Applied**: *(Superseded by Spent-Deficit & Negative-Balance Correction below)*
+
+### Final Phase 1 Correction — Claim-Reversal Spent Deficit & Negative Balance Policy
+
+- **Date**: 2026-11-30
+- **Prompt / Task Summary**: Resolved contradiction between `claim_reversal` allocation equality and already-spent credits (150 earned / 120 spent / 30 unconsumed / 150 reversed), explicitly defined temporary negative account balance policy, preserved FIFO for normal redemptions, and added exact scenario test cases.
+- **AI Output Summary**:
+  - Added `points_ledger.unallocated_deficit` (`INT UNSIGNED NOT NULL DEFAULT 0`) and `chk_points_ledger_deficit` in `database/schema.sql`.
+  - Scoped allocation equality so normal debits (`redemption_debit`, `points_expiry`, negative `admin_adjustment`) satisfy `SUM(allocated_points) = ABS(points_delta)` with `unallocated_deficit = 0`, while `claim_reversal` allocates only its allocatable unconsumed portion against the invalidated claim's exact credits and records any already-spent portion in `unallocated_deficit` (`SUM(allocated_points) + unallocated_deficit = ABS(points_delta)`), never touching unrelated claims.
+  - Explicitly documented negative-balance policy (blocked during normal redemptions; permitted temporarily on `claim_reversal` / negative adjustment, blocking redemptions and repaid by future earnings).
+  - Updated `TC-ALLOC-03` (150/120/30/150 scenario) and added `TC-ALLOC-07` (negative balance & repayment) in `tests/TEST_PLAN.md`.
+- **Verification Performed**:
+  - Re-ran clean `DROP DATABASE IF EXISTS truereward; SOURCE database/schema.sql; SOURCE database/seed.sql;` on XAMPP `10.4.32-MariaDB` (`exit code 0`).
+  - Verified `21` tables created, `points_ledger` columns (`points_delta`, signed `balance_after`, `unallocated_deficit`, `expires_at`), all 3 `CHECK` constraints (`chk_points_ledger_deficit`, `chk_points_ledger_nonzero`, `chk_points_ledger_sign`), and `rewards` seed count = `6`.
+- **Mistakes / Gaps Found (Prior Draft)**:
+  1. Requiring `SUM(allocated_points) = ABS(debit.points_delta)` on all `claim_reversal` rows conflicted with capping allocations at unconsumed credit remainders when credits were partially/fully spent.
+  2. Temporary negative-balance behavior after a spent-credit reversal was previously left implicit.
+- **Human Review & Corrections Applied**: *(Awaiting Phase 1 approval before Phase 2)*
 
 ---
 

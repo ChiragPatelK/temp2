@@ -362,6 +362,7 @@ CREATE TABLE `points_ledger` (
   ) NOT NULL,
   `points_delta` INT NOT NULL,
   `balance_after` INT NOT NULL,
+  `unallocated_deficit` INT UNSIGNED NOT NULL DEFAULT 0,
   `expires_at` DATETIME NULL DEFAULT NULL,
   `reference_type` VARCHAR(40) NOT NULL,
   `reference_id` BIGINT UNSIGNED NULL DEFAULT NULL,
@@ -384,6 +385,10 @@ CREATE TABLE `points_ledger` (
     (`entry_type` IN ('claim_base', 'campaign_bonus', 'challenge_reward', 'redemption_refund') AND `points_delta` > 0)
     OR (`entry_type` IN ('redemption_debit', 'claim_reversal', 'points_expiry') AND `points_delta` < 0)
     OR (`entry_type` = 'admin_adjustment' AND `points_delta` <> 0)
+  ),
+  CONSTRAINT `chk_points_ledger_deficit` CHECK (
+    (`entry_type` = 'claim_reversal' AND `unallocated_deficit` <= ABS(`points_delta`))
+    OR (`entry_type` <> 'claim_reversal' AND `unallocated_deficit` = 0)
   )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
